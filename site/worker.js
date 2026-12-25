@@ -1,0 +1,77 @@
+// Runs the same Python package as the command line, inside the browser.
+import { loadPyodide } from "./vendor/pyodide/pyodide.mjs";
+
+let ready;
+const say = (text, share) => postMessage({ type: "progress", text, share });
+
+async function start() {
+  say("Starting (first time only)", null);
+  const base = new URL("./vendor/pyodide/", import.meta.url).href;
+  const py = await loadPyodide({ indexURL: base });
+  await py.loadPackage(["numpy", "pillow"], { messageCallback() {} });
+  const zip = await fetch(new URL("./brickfig.zip", import.meta.url));
+  if (!zip.ok) throw new Error("The app's own files could not be loaded. Reload the page.");
+  py.unpackArchive(await zip.arrayBuffer(), "zip", { extractDir: "/app" });
+  py.globals.set("say", say);
+  py.runPython(`
+import sys, io, json
+sys.path.insert(0, "/app")
+import numpy as np
+from PIL import Image
+from brickfig import pipeline, plan, photos
+from brickfig.export import read_stock
+
+def cutout(data):
+    v = photos.make_view(data.to_bytes(), 0)
+    ys, xs = np.nonzero(v.mask)
+    a = np.dstack([v.rgb, v.mask.astype(np.uint8) * 255])[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    f = io.BytesIO()
+    Image.fromarray(a).save(f, "PNG")
+    return f.getvalue()
+
+def build(job):
+    job = job.to_py()
+    o = plan.Options(**job["options"])
+    stock = read_stock(job["stock"]) if job["stock"] else None
+    tell = lambda text, share: say(text, share)
+    b = lambda x: bytes(x)
+    if job["kind"] == "photos":
+        m = pipeline.from_photos([(b(p["data"]), p["azimuth"], None) for p in job["photos"]], o, progress=tell)
+    else:
+        name, data, read = job["name"], b(job["data"]), (lambda n: None)
+        if name.lower().endswith(".zip"):
+            name, data, read = pipeline.zip_reader(data)
+        m = pipeline.from_scan(name, data, o, up=job["up"] or None, turn=job["turn"], read=read, progress=tell)
+    say("Drawing the instructions", 0.97)
+    return json.dumps(pipeline.outputs(m, job["title"], stock))
+`);
+  return py;
+}
+
+const plain = (e) => {
+  const last = String(e.message || e).trim().split("\n").pop();
+  const m = last.match(/^(ValueError|MemoryError): ?(.*)$/);
+  if (m) return m[1] === "MemoryError" ? "This file is too large for the browser. Try the command line version." : m[2];
+  console.error(e);
+  return "Something went wrong while building: " + last;
+};
+
+let queue = Promise.resolve();
+onmessage = ({ data: job }) => {
+  queue = queue.then(async () => {
+    try {
+      ready ??= start();
+      const py = await ready.catch((e) => { ready = null; throw e; });
+      if (job.type === "cutout") {
+        const r = py.globals.get("cutout")(new Uint8Array(job.data));
+        const png = r.toJs();
+        r.destroy();
+        postMessage({ type: "cutout", id: job.id, png });
+      } else {
+        postMessage({ type: "done", files: JSON.parse(py.globals.get("build")(job)) });
+      }
+    } catch (e) {
+      postMessage({ type: job.type === "cutout" ? "cutout" : "error", id: job.id, error: plain(e) });
+    }
+  });
+};
