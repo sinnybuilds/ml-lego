@@ -4,14 +4,14 @@ import { loadPyodide } from "./vendor/pyodide/pyodide.mjs";
 let ready;
 const say = (text, share) => postMessage({ type: "progress", text, share });
 
-async function start() {
+// The page fetches the archives and hands them over: some hosts serve those to pages but not to workers.
+async function start({ stdlib, app, wheels }) {
   say("Starting (first time only)", null);
-  const base = new URL("./vendor/pyodide/", import.meta.url).href;
-  const py = await loadPyodide({ indexURL: base });
-  await py.loadPackage(["numpy", "pillow"], { messageCallback() {} });
-  const zip = await fetch(new URL("./brickfig.zip", import.meta.url));
-  if (!zip.ok) throw new Error("The app's own files could not be loaded. Reload the page.");
-  py.unpackArchive(await zip.arrayBuffer(), "zip", { extractDir: "/app" });
+  const stdLibURL = URL.createObjectURL(new Blob([stdlib]));
+  const py = await loadPyodide({ indexURL: new URL("./vendor/pyodide/", import.meta.url).href, stdLibURL });
+  URL.revokeObjectURL(stdLibURL);
+  for (const w of wheels) py.unpackArchive(w, "wheel");
+  py.unpackArchive(app, "zip", { extractDir: "/app" });
   py.globals.set("say", say);
   py.runPython(`
 import sys, io, json
@@ -58,10 +58,10 @@ const plain = (e) => {
 
 let queue = Promise.resolve();
 onmessage = ({ data: job }) => {
+  if (job.type === "start") { ready = start(job); ready.catch(() => {}); return; }
   queue = queue.then(async () => {
     try {
-      ready ??= start();
-      const py = await ready.catch((e) => { ready = null; throw e; });
+      const py = await ready;
       if (job.type === "cutout") {
         const r = py.globals.get("cutout")(new Uint8Array(job.data));
         const png = r.toJs();

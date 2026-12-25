@@ -275,13 +275,31 @@ sizes();
 
 // ---------------------------------------------------------------- building
 let worker = null, jobs = 0, title = "";
+const PY = "vendor/pyodide/";
+const RUNTIME = [PY + "python_stdlib.zip", "brickfig.zip", PY + "numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+  PY + "pillow-12.2.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl"];
+
+async function startWorker() {
+  const [stdlib, app, ...wheels] = await Promise.all(RUNTIME.map(async (u) => {
+    const r = await fetch(u);
+    if (!r.ok) throw new Error(`${u}: ${r.status}`);
+    return r.arrayBuffer();
+  }));
+  const w = new Worker("worker.js", { type: "module" });
+  w.onmessage = ({ data }) => answer(data);
+  w.onerror = (e) => failed(e);
+  w.postMessage({ type: "start", stdlib, app, wheels }, [stdlib, app, ...wheels]);
+  return w;
+}
+function failed(e) {
+  console.error(e);
+  worker = null;
+  busy(false);
+  status("The builder could not start. Check your connection, reload the page and try again.", true);
+}
 function ask(msg) {
-  if (!worker) {
-    worker = new Worker("worker.js", { type: "module" });
-    worker.onmessage = ({ data }) => answer(data);
-    worker.onerror = (e) => { console.error(e); worker = null; status("The builder could not start. Reload the page and try again.", true); busy(false); };
-  }
-  worker.postMessage(msg);
+  worker ??= startWorker();
+  worker.then((w) => w.postMessage(msg), failed);
 }
 let building = false;
 const busy = (on) => { building = on; $("build").disabled = on; $("build").textContent = on ? "Building…" : "Build model"; };
