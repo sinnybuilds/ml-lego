@@ -103,7 +103,7 @@ export class Viewer {
   fit(turn) {
     const v = this.cam.fov * Math.PI / 360;
     const dist = this.radius / Math.sin(Math.min(v, Math.atan(Math.tan(v) * this.cam.aspect))) * 1.2;
-    const dir = turn ? new T.Vector3(0.55, 0.32, 1) : this.cam.position.clone().sub(this.orbit.target);
+    const dir = turn ? new T.Vector3(0.42, 0.26, 1) : this.cam.position.clone().sub(this.orbit.target);
     this.orbit.target.copy(this.centre);
     this.cam.position.copy(this.centre).add(dir.normalize().multiplyScalar(dist));
     this.orbit.minDistance = this.radius * 1.2;

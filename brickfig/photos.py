@@ -124,30 +124,36 @@ def make_view(data, azimuth, mask=None):
     return View(rgb, m, float(azimuth) % 360)
 
 
-def _spread(lab, k, rng):
-    """k-means centres; starts from far-apart colours so that tiny details such as eyes get their own."""
-    c = [lab.mean(0)]
-    d = ((lab - c[0]) ** 2).sum(1)
-    for _ in range(k - 1):
-        far = d >= np.quantile(d, 0.995)
-        c.append(lab[rng.choice(np.nonzero(far)[0])])
-        d = np.minimum(d, ((lab - c[-1]) ** 2).sum(1))
+def _colour_centres(lab, k):
+    """Representative colours by k-means. Pixels are first pooled into fine colour bins that count almost
+    equally, so a tiny black eye is not swallowed by a large navy body."""
+    bins, where, n = np.unique(np.round(lab / 0.03).astype(int), axis=0, return_inverse=True, return_counts=True)
+    keep = n >= max(8, len(lab) // 20000)
+    mean = np.stack([np.bincount(where.ravel(), lab[:, i]) for i in range(3)], 1) / n[:, None]
+    p, weight = (mean[keep], n[keep] ** 0.3) if keep.sum() >= 2 else (mean, n * 1.0)
+    c = [p[weight.argmax()]]
+    for _ in range(min(k, len(p)) - 1):
+        d = ((p[:, None] - np.array(c)[None]) ** 2).sum(2).min(1)
+        c.append(p[(d * weight).argmax()])
     c = np.array(c)
     for _ in range(12):
-        near = ((lab[:, None] - c[None]) ** 2).sum(2).argmin(1)
-        c = np.array([lab[near == i].mean(0) if (near == i).any() else c[i] for i in range(len(c))])
+        near = ((p[:, None] - c[None]) ** 2).sum(2).argmin(1)
+        c = np.array([np.average(p[near == i], axis=0, weights=weight[near == i]) if (near == i).any() else c[i]
+                      for i in range(len(c))])
     return c
 
 
-def without_shading(views, k=14):
+def without_shading(views, k=22):
     """The same views with each painted area in one flat colour.
 
     A shaded patch has the same colour ratios as its lit neighbour and blends into it smoothly. Two real
     colours meet at a sharp edge. Groups that pass both tests are treated as one paint."""
-    rng = np.random.default_rng(0)
-    pix = [srgb_to_oklab(v.rgb / 255.0) for v in views]
+    # Tint counts more than lightness here: light changes within one paint, tint hardly does.
+    w = np.array([0.7, 2.2, 2.2])
+    pix = [srgb_to_oklab(v.rgb / 255.0) * w for v in views]
     pool = np.concatenate([p[v.mask] for p, v in zip(pix, views)])
-    c = _spread(pool[rng.choice(len(pool), min(6000, len(pool)), replace=False)], k, rng)
+    c = _colour_centres(pool, k)
+    k = len(c)
     labels = []
     for p, v in zip(pix, views):
         lab = np.full(v.mask.shape, -1)
@@ -161,23 +167,28 @@ def without_shading(views, k=14):
             n = lab.shape[ax]
             take = lambda a, lo, hi: a.take(range(lo, hi), ax)
             a, b = take(lab, 0, n - 3), take(lab, 3, n)
-            step = np.linalg.norm(take(p, 0, n - 3) - take(p, 3, n), axis=2)
+            step = np.linalg.norm((take(p, 0, n - 3) - take(p, 3, n)) / w, axis=2)
             m = (a >= 0) & (b >= 0) & (a != b)
             np.add.at(total, (a[m], b[m]), 1)
             np.add.at(soft, (a[m], b[m]), step[m] < 0.05)
     soft, total = soft + soft.T, total + total.T
     # For one paint under more or less light, OKLab a/L and b/L stay the same.
+    c = c / w
     ratio = c[:, 1:] / np.maximum(c[:, :1], 0.05)
-    group = np.arange(k)
-    for i in range(k):
-        for j in range(i):
-            lo, hi = sorted((c[i, 0], c[j, 0]))
-            same = np.linalg.norm(ratio[i] - ratio[j]) < 0.07 and lo > 0.55 * hi
-            if same and total[i, j] > 20 and soft[i, j] > 0.4 * total[i, j]:
-                group[group == group[i]] = group[j]
+    bright = np.maximum(c[:, None, 0], c[None, :, 0])
+    same = ((np.linalg.norm(ratio[:, None] - ratio[None], axis=2) < 0.1)
+            & (np.minimum(c[:, None, 0], c[None, :, 0]) > 0.55 * bright))
+    touch = (total > 20) & (soft > 0.4 * total)
+    # Every pair in a group must match, so that navy cannot creep into black through ever darker shades.
+    groups = [{i} for i in range(k)]
+    for i, j in sorted(zip(*np.nonzero(touch & same)), key=lambda p: -soft[p]):
+        a, b = (next(g for g in groups if q in g) for q in (i, j))
+        if a is not b and all(same[p, q] for p in a for q in b):
+            a |= b
+            groups.remove(b)
     flat = [np.zeros_like(v.rgb) for v in views]
-    for g in set(group.tolist()):
-        where = [np.isin(lab, np.nonzero(group == g)[0]) for lab in labels]
+    for g in groups:
+        where = [np.isin(lab, list(g)) for lab in labels]
         mine = np.concatenate([v.rgb[m] for v, m in zip(views, where)])
         if not len(mine):
             continue
@@ -261,7 +272,13 @@ def reconstruct(views, layers, ratio, palette, use_net=True, sub=2, model=None):
     if use_net:
         ids = np.nonzero(hull)[0]
         p = (model or net.PhotoNet()).predict(np.stack([crop(v, s) for v in views]), [v.azimuth for v in views], pts[ids])
-        solid[ids] = p > 0.5
+        field = np.zeros(len(pts), np.float32)
+        field[ids] = p
+        field = field.reshape(nx, nx, nz)
+        for ax in range(3):                        # a light blur removes single-stud bumps and pits
+            q = np.pad(field, [(1, 1) if i == ax else (0, 0) for i in range(3)], mode="edge")
+            field = (q.take(range(0, q.shape[ax] - 2), ax) + 2 * field + q.take(range(2, q.shape[ax]), ax)) / 4
+        solid = (field.ravel() > 0.5) & hull
         if solid.sum() < 0.15 * hull.sum():        # far outside what the network has learned
             solid = hull
     else:

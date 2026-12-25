@@ -310,6 +310,17 @@ def test_shadow_is_not_a_new_colour():
     assert "White" in names and len(names) == 2
 
 
+def test_example_photos_become_a_penguin():
+    items = [((ROOT / "examples" / f"penguin-{n}.jpg").read_bytes(), az, None) for n, az in photos.HEAD_ON.items()]
+    m = pipeline.from_photos(items, plan.Options(layers=28, effort=30))
+    check_model(m)
+    names = {PAL.names[b.colour] for b in m.bricks}
+    assert {"Dark Blue", "White", "Orange", "Red", "Black"} <= names and len(names) <= 8
+    # The beak is the furthest forward part of the head, and it is orange.
+    head = [(y, b) for b in m.bricks if 16 <= b.z <= 23 for _, y in b.cells]
+    assert PAL.names[min(head, key=lambda t: t[0])[1].colour] == "Orange"
+
+
 def test_blank_photo_is_refused():
     f = io.BytesIO()
     Image.new("RGB", (100, 100), "white").save(f, "PNG")

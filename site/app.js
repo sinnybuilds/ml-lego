@@ -138,6 +138,10 @@ function showChecks() {
 const FILES = { "instructions.html": ["Printable instructions", "text/html"], "parts.csv": ["Parts list", "text/csv"],
   "model.ldr": ["LDraw file (BrickLink Studio)", "text/plain"], "model.json": ["Model data", "application/json"] };
 
+// Inside a claude.ai artifact, downloads go through the host page.
+let saver = null;
+window.claude?.use?.("downloads").then((d) => (saver = d));
+
 function showDownloads(files) {
   links.forEach((u) => URL.revokeObjectURL(u));
   links = [];
@@ -145,7 +149,13 @@ function showDownloads(files) {
   $("downloads").replaceChildren(...Object.entries(FILES).filter(([f]) => f in files).map(([f, [text, type]]) => {
     let href = files[f].url;
     if (!href) links.push((href = URL.createObjectURL(new Blob([files[f].text], { type }))));
-    return el("a", { href, textContent: text, ...(f === "instructions.html" ? { target: "_blank" } : { download: `${slug}-${f}` }) });
+    const onclick = async (e) => {
+      if (!saver) return;                                      // a normal website: the link does the work
+      e.preventDefault();
+      const data = files[f].text ?? await (await fetch(files[f].url)).text();
+      saver.save({ filename: `${slug}-${f}`, data }).catch(() => {});       // the viewer may say no
+    };
+    return el("a", { href, onclick, textContent: text, ...(f === "instructions.html" ? { target: "_blank" } : { download: `${slug}-${f}` }) });
   }));
 }
 
