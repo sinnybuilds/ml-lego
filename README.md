@@ -114,4 +114,6 @@ python training/train.py --data /tmp/photonet --steps 7000 --batch 16 --points 7
 python training/evaluate.py some-model.obj
 ```
 
+No computer for that? GitHub can do it: see [MAINTAINING.md](MAINTAINING.md), which also explains where everything is.
+
 LEGO is a trademark of the LEGO Group, which does not sponsor or endorse this project.

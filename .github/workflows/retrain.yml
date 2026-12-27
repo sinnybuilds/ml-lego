@@ -1,0 +1,36 @@
+name: Retrain the network
+# Runs by hand: Actions > Retrain the network > Run workflow. Free on a public repository.
+# The new weights are attached to the run as a download; nothing in the repository changes by itself.
+on:
+  workflow_dispatch:
+    inputs:
+      figures:
+        description: How many made-up figures to learn from (at least 1000)
+        default: "8000"
+      steps:
+        description: Training steps
+        default: "7000"
+permissions:
+  contents: read
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      FIGURES: ${{ inputs.figures }}
+      STEPS: ${{ inputs.steps }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e . pytest
+      - run: python training/make_data.py --out "$RUNNER_TEMP/data" --count "$FIGURES"
+      - run: python training/train.py --data "$RUNNER_TEMP/data" --steps "$STEPS" --batch 16 --points 768
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photonet
+          path: brickfig/photonet.npz
+      - name: Check the new weights
+        run: pytest -q
