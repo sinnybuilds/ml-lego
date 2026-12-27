@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Brickfig: turn a figurine into a brick model</title>
+<meta name="description" content="Upload photos or a 3D scan of a figurine and get a sturdy brick model with step-by-step instructions.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='11' width='26' height='17' rx='2' fill='%23ffcf24'/%3E%3Crect x='7' y='6' width='7' height='6' rx='1' fill='%23ffcf24'/%3E%3Crect x='18' y='6' width='7' height='6' rx='1' fill='%23ffcf24'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.bundle.js"}}</script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="./"><span class="mark" aria-hidden="true"></span>Brickfig</a>
+  <nav aria-label="Example models" id="examples"></nav>
+</header>
+
+<main>
+  <section class="stage" aria-label="Model">
+    <canvas id="view" aria-label="3D view of the brick model. Drag to turn it."></canvas>
+    <div class="title"><h1 id="name">&nbsp;</h1><p id="facts">&nbsp;</p></div>
+    <div class="player">
+      <button id="prev" class="round" aria-label="Previous step">‹</button>
+      <div class="track"><label for="step" id="stepLabel">Step</label><input id="step" type="range" min="1" max="1" value="1"></div>
+      <button id="next" class="round" aria-label="Next step">›</button>
+      <button id="play" class="pill">Play</button>
+    </div>
+  </section>
+
+  <aside>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="t-make" aria-controls="p-make" aria-selected="true">Make</button>
+      <button role="tab" id="t-steps" aria-controls="p-steps" aria-selected="false" tabindex="-1">Steps</button>
+      <button role="tab" id="t-parts" aria-controls="p-parts" aria-selected="false" tabindex="-1">Parts</button>
+      <button role="tab" id="t-check" aria-controls="p-check" aria-selected="false" tabindex="-1">Strength</button>
+    </div>
+
+    <section id="p-make" role="tabpanel" aria-labelledby="t-make">
+      <h2>Start with your figurine</h2>
+      <div class="seg" role="radiogroup" aria-label="What you have">
+        <label><input type="radio" name="kind" value="photos" checked><span>Photos</span></label>
+        <label><input type="radio" name="kind" value="scan"><span>3D scan</span></label>
+      </div>
+
+      <div id="photos">
+        <p class="hint">Use a plain backdrop, hold the camera level with the figurine, and leave space around it. The front photo is enough to try; all four sides work best.</p>
+        <div class="slots" id="slots"></div>
+        <button class="link" id="addView" type="button">Add a photo from another angle</button>
+      </div>
+      <div id="scan" hidden>
+        <label class="drop" id="scanDrop"><input type="file" id="scanFile" accept=".obj,.stl,.ply,.glb,.gltf,.zip"><b id="scanName">Choose a 3D file</b><span>.glb, .ply, .obj or .stl, or a .zip with its textures</span></label>
+        <div class="row"><label>Up direction<select id="up"><option value="">Automatic</option><option value="z">Z is up</option><option value="y">Y is up</option></select></label>
+        <label>Turn to face front<select id="turn"><option value="0">0°</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label></div>
+      </div>
+
+      <h3>Brick model</h3>
+      <div class="row"><label>Bricks<select id="system"><option value="nano">Nano (4 mm)</option><option value="lego">LEGO bricks</option><option value="lego-plates">LEGO plates</option></select></label>
+      <label>Stand<select id="stand"><option value="auto">If needed</option><option value="always">Always</option><option value="never">Never</option></select></label></div>
+      <label class="slider">Height <output id="layersOut"></output><input type="range" id="layers" min="10" max="48" value="24"></label>
+      <label class="slider">Colours <output id="coloursOut"></output><input type="range" id="colours" min="2" max="16" value="10"></label>
+      <details><summary>Bricks you already own</summary><p class="hint">A CSV file with the columns shape, colour and count. The parts list will show what is still missing.</p><input type="file" id="stock" accept=".csv,text/csv" aria-label="CSV file of bricks you own"></details>
+      <button id="build" class="primary" type="button">Build model</button>
+      <div id="status" role="status" aria-live="polite"></div>
+      <p class="hint">Everything runs in your browser. Your photos and scans never leave this device.</p>
+    </section>
+
+    <section id="p-steps" role="tabpanel" aria-labelledby="t-steps" hidden>
+      <div class="stepHead"><h2 id="stepTitle"></h2><span id="stepLayer"></span></div>
+      <p id="stepNote" class="note"></p>
+      <div id="stepParts" class="chips"></div>
+      <figure><div id="plan"></div><figcaption>Seen from above. The front of the figurine is at the bottom, and grey squares are the layer below.</figcaption></figure>
+    </section>
+
+    <section id="p-parts" role="tabpanel" aria-labelledby="t-parts" hidden>
+      <h2 id="partsTitle"></h2><div id="partsList"></div>
+    </section>
+
+    <section id="p-check" role="tabpanel" aria-labelledby="t-check" hidden>
+      <h2 id="checkTitle"></h2><dl id="checks"></dl><p class="hint">Forces use typical values for brick weight and grip, so treat them as a guide.</p>
+    </section>
+
+    <footer id="downloads" aria-label="Save this model"></footer>
+  </aside>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
