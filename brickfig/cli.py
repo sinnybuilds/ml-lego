@@ -2,12 +2,13 @@
 
     brickfig scan figure.glb -o out/
     brickfig photos front.jpg right.jpg back.jpg left.jpg -o out/
+    brickfig photos --any-order *.jpg -o out/
     brickfig photos --view 0 a.jpg --view 45 b.jpg -o out/
 """
 import argparse
 import os
 import sys
-from . import pipeline, plan
+from . import pipeline, plan, sides
 from .export import read_stock
 from .palette import default_palette, load_palette
 from .parts import SYSTEMS
@@ -35,6 +36,8 @@ def parser():
     p.add_argument("files", nargs="*", help="up to four photos, in the order front, right side, back, left side")
     p.add_argument("--view", nargs=2, action="append", metavar=("DEGREES", "FILE"), default=[],
                    help="a photo from any direction: 0 front, 90 right, 180 back, 270 left")
+    p.add_argument("--any-order", nargs="+", metavar="FILE", default=[],
+                   help="photos in any order; the side each one shows is guessed and printed so you can check it")
     p.add_argument("--no-net", action="store_true", help="use outlines only, without the neural network")
     p.add_argument("--rembg", action="store_true", help="cut out the figure with the optional rembg package")
     return ap
@@ -68,7 +71,7 @@ def main(argv=None):
         else:
             if len(a.files) > 4:
                 sys.exit("give at most four photos in order, or use --view DEGREES FILE for each one")
-            views = list(zip((0, 90, 180, 270), a.files)) + [(float(d), f) for d, f in a.view]
+            views = list(zip((0, 90, 180, 270), a.files)) + [(float(d), f) for d, f in a.view] + [(None, f) for f in a.any_order]
             if not views:
                 sys.exit("give at least one photo")
             items = []
@@ -79,6 +82,11 @@ def main(argv=None):
                     from rembg import remove
                     data = remove(data)
                 items.append((data, az, None))
+            if a.any_order:
+                items = pipeline.find_sides(items)
+                print("sides: " + ", ".join(f"{os.path.basename(f)} = {sides.NAMES[round(az / 45) % 8]}"
+                                            for (_, f), (_, az, _) in zip(views, items)))
+                print("If one is wrong, give the right angles with --view.")
             model = pipeline.from_photos(items, o, pal, not a.no_net, say)
             title = a.name or "Figurine"
     except (OSError, ValueError) as e:

@@ -194,36 +194,71 @@ TABS.forEach((t, i) => {
 });
 
 // ---------------------------------------------------------------- inputs
-const photos = [
-  { name: "Front", azimuth: 0, tip: "Facing the camera" }, { name: "Right side", azimuth: 90, tip: "Its nose points left" },
-  { name: "Back", azimuth: 180, tip: "Facing away" }, { name: "Left side", azimuth: 270, tip: "Its nose points right" }];
+const SIDES = [["Front", "Faces the camera"], ["Front right", "Nose points partly left"], ["Right side", "Nose points left"],
+  ["Back right", "Back, turned partly left"], ["Back", "Faces away"], ["Back left", "Back, turned partly right"],
+  ["Left side", "Nose points right"], ["Front left", "Nose points partly right"]];
+let photos = [];           // {data, url, side: 0 to 7 or null, sure: chosen by the user or the file name, cut, error, job}
+
+/** The side in a file name such as "penguin-back-left.jpg", or null. */
+function sideInName(name) {
+  const w = new Set(name.toLowerCase().replace(/\.[^.]+$/, "").split(/[^a-z]+/));
+  const fb = w.has("front") !== (w.has("back") || w.has("rear")) ? (w.has("front") ? 0 : 4) : null;
+  const lr = w.has("left") !== w.has("right") ? (w.has("right") ? 2 : 6) : null;
+  if (fb == null || lr == null) return fb ?? lr;
+  return fb === 0 ? (lr === 2 ? 1 : 7) : (lr === 2 ? 3 : 5);
+}
+const usable = () => photos.filter((p) => p.cut);
+/** Only one photo of each side is used: the first one. */
+const isSpare = (p) => p.side != null && usable().find((q) => q.side === p.side) !== p;
+const looking = () => photos.some((p) => !p.error && (!p.cut || p.side == null));
 
 function drawSlots() {
+  const focus = document.activeElement?.dataset?.photo;
   $("slots").replaceChildren(...photos.map((p, i) => {
-    const input = el("input", { type: "file", accept: "image/*" });
-    input.setAttribute("aria-label", `${p.name} photo`);
-    input.onchange = () => input.files[0] && setPhoto(p, input.files[0]);
-    const box = el("label", { className: "slot" + (p.data ? " has" : "") + (p.error ? " bad" : "") }, input);
-    if (p.url) box.append(el("img", { src: p.url, alt: "" }));
-    box.append(el("b", { textContent: p.name }), el("span", { textContent: p.error || (p.data ? (p.cut ? "" : "Cutting out…") : p.tip) }));
-    if (p.extra) {
-      const a = el("input", { type: "number", className: "angle", min: 0, max: 359, value: p.azimuth, title: "Angle: 0 front, 90 right side, 180 back, 270 left side" });
-      a.setAttribute("aria-label", "Angle in degrees: 0 front, 90 right side, 180 back, 270 left side");
-      a.onchange = () => (p.azimuth = ((+a.value % 360) + 360) % 360);
-      a.onclick = (e) => e.preventDefault();
-      box.append(a);
+    const spare = p.cut && isSpare(p), n = `Photo ${i + 1}`;
+    const box = el("div", { className: "slot" + (p.error ? " bad" : "") + (spare ? " spare" : "") });
+    box.append(el("div", { className: "pic" }, ...(p.url ? [el("img", { src: p.url, alt: n })] : [])));
+    if (p.cut && p.side != null) {
+      const pick = el("select", {}, ...SIDES.map(([t], v) => el("option", { value: v, textContent: t })));
+      pick.value = p.side;
+      pick.dataset.photo = p.job;
+      pick.setAttribute("aria-label", `${n} shows this side`);
+      pick.onchange = () => {
+        const s = +pick.value, holder = usable().find((q) => q !== p && q.side === s && !isSpare(q));
+        if (holder && !spare) holder.side = p.side;           // the two photos trade places
+        p.side = s;
+        p.sure = true;
+        drawSlots();
+      };
+      box.append(pick);
     }
-    if (p.data || p.extra) {
-      const x = el("button", { type: "button", className: "x", textContent: "×" });
-      x.setAttribute("aria-label", `Remove ${p.name} photo`);
-      x.onclick = (e) => { e.preventDefault(); p.extra ? photos.splice(i, 1) : clearPhoto(p); drawSlots(); };
-      box.append(x);
-    }
-    dropOn(box, (f) => setPhoto(p, f));
+    box.append(el("span", { textContent: p.error || (!p.cut ? "Cutting out…" : p.side == null ? "Finding the side…" : spare ? "Not used: same side as another photo" : SIDES[p.side][1]) }));
+    const x = el("button", { type: "button", className: "x", textContent: "×" });
+    x.setAttribute("aria-label", `Remove ${n.toLowerCase()}`);
+    x.onclick = () => { forget(p); photos = photos.filter((q) => q !== p); drawSlots(); guessSides(); };
+    box.append(x);
     return box;
   }));
+  if (focus) document.querySelector(`[data-photo="${focus}"]`)?.focus();
+  const n = usable().filter((p) => p.side != null && !isSpare(p)).length;
+  $("photoNote").hidden = !photos.length;
+  $("photoNote").textContent = looking() ? "Looking at your photos…" : !n ? "None of these photos can be used yet."
+    : photos.some((p) => p.cut && !p.sure) ? "Check the side under each photo. They are guesses, and a wrong one spoils the shape." : `${plural(n, "photo")} ready.`;
+  $("clearPhotos").hidden = photos.length < 2;
 }
-function clearPhoto(p) { if (p.url) URL.revokeObjectURL(p.url); p.data = p.url = p.error = p.cut = p.job = null; }
+function forget(p) { if (p.url) URL.revokeObjectURL(p.url); }
+$("clearPhotos").onclick = () => { photos.forEach(forget); photos = []; drawSlots(); };
+
+/** Once every photo is cut out, work out the sides together: they are judged against each other. */
+let sidesJob = 0;
+function guessSides() {
+  if (photos.some((p) => !p.error && !p.cut)) return;
+  const use = usable();
+  if (use.every((p) => p.side != null)) return resume();
+  ask({ type: "sides", id: (sidesJob = ++jobs), photos: use.map((p) => ({ id: p.job, side: p.sure ? p.side : -1 })) });
+}
+let waiting = false;       // Build was pressed while photos were still being looked at
+function resume() { if (waiting) { waiting = false; busy(false); $("build").click(); } }
 
 /** Phone photos are huge and may be HEIC: let the browser decode them, keep the rotation, and shrink. */
 async function shrink(file) {
@@ -235,29 +270,50 @@ async function shrink(file) {
     return new Uint8Array(await (await new Promise((ok) => c.toBlob(ok, "image/png"))).arrayBuffer());
   } catch { return null; }
 }
-async function setPhoto(p, file) {
-  clearPhoto(p);
-  const data = await shrink(file);
-  if (!data) { p.error = "This is not an image the browser can open"; return drawSlots(); }
-  p.data = data;
-  p.url = URL.createObjectURL(new Blob([data]));
-  p.job = ++jobs;
-  ask({ type: "cutout", id: p.job, data });
+async function addPhotos(files) {
+  const fresh = files.map((f) => ({ file: f, job: ++jobs, side: sideInName(f.name) }));
+  fresh.forEach((p) => (p.sure = p.side != null));
+  photos.push(...fresh);
   drawSlots();
+  for (const p of fresh) {                                    // one at a time: a phone photo needs a lot of memory
+    const data = await shrink(p.file);
+    p.file = null;
+    if (!photos.includes(p)) continue;
+    if (data) {
+      p.data = data;
+      p.url = URL.createObjectURL(new Blob([data], { type: "image/png" }));
+      ask({ type: "cutout", id: p.job, data });
+    } else p.error = "This browser cannot open it. Save it as JPG.";
+    drawSlots();
+  }
+  guessSides();
 }
-function dropOn(box, use) {
-  box.ondragover = (e) => { e.preventDefault(); box.classList.add("over"); };
-  box.ondragleave = () => box.classList.remove("over");
-  box.ondrop = (e) => { e.preventDefault(); box.classList.remove("over"); if (e.dataTransfer.files[0]) use(e.dataTransfer.files[0]); };
+$("photoFiles").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; addPhotos(f); };
+
+/** Files can be dropped anywhere on the page: 3D files go to the scan side, the rest are photos. */
+const IS_SCAN = /\.(obj|stl|ply|glb|gltf|zip)$/i;
+function useFiles(files) {
+  const three = files.find((f) => IS_SCAN.test(f.name)), pics = files.filter((f) => !IS_SCAN.test(f.name));
+  if (!files.length || building) return;
+  tab("make");
+  const kind = three && !pics.length ? "scan" : "photos";
+  document.querySelector(`[name=kind][value=${kind}]`).checked = true;
+  showKind(kind);
+  if (kind === "scan") setScan(three); else addPhotos(pics);
 }
-$("addView").onclick = () => { photos.push({ name: "Angle", azimuth: 45, tip: "Degrees from the front", extra: true }); drawSlots(); };
+const hasFiles = (e) => e.dataTransfer?.types.includes("Files");
+const glow = (on) => ["photoDrop", "scanDrop"].forEach((id) => $(id).classList.toggle("over", on));
+addEventListener("dragover", (e) => { if (hasFiles(e)) { e.preventDefault(); glow(true); } });
+addEventListener("dragleave", (e) => { if (!e.relatedTarget) glow(false); });
+addEventListener("drop", (e) => { if (hasFiles(e)) { e.preventDefault(); glow(false); useFiles([...e.dataTransfer.files]); } });
+addEventListener("paste", (e) => { if (e.clipboardData?.files.length) useFiles([...e.clipboardData.files]); });
 drawSlots();
 
 let scan = null;
 const setScan = (f) => { scan = f; $("scanName").textContent = f.name; };
 $("scanFile").onchange = (e) => e.target.files[0] && setScan(e.target.files[0]);
-dropOn($("scanDrop"), setScan);
-document.querySelectorAll("[name=kind]").forEach((r) => (r.onchange = () => { $("photos").hidden = r.value !== "photos"; $("scan").hidden = r.value === "photos"; }));
+const showKind = (kind) => { $("photos").hidden = kind !== "photos"; $("scan").hidden = kind !== "scan"; };
+document.querySelectorAll("[name=kind]").forEach((r) => (r.onchange = () => showKind(r.value)));
 
 const MM = { nano: 4, lego: 9.6, "lego-plates": 3.2 };
 function sizes() {
@@ -294,6 +350,7 @@ async function startWorker() {
 function failed(e) {
   console.error(e);
   worker = null;
+  waiting = false;
   busy(false);
   status("The builder could not start. Check your connection, reload the page and try again.", true);
 }
@@ -315,9 +372,17 @@ function answer(m) {
   if (m.type === "cutout") {
     const p = photos.find((q) => q.job === m.id);
     if (!p) return;
-    if (m.error) p.error = "Could not find the figurine. Use a plainer backdrop.";
-    else { URL.revokeObjectURL(p.url); p.url = URL.createObjectURL(new Blob([m.png], { type: "image/png" })); p.cut = true; }
+    if (m.error) p.error = "No figurine found. Use a plainer backdrop.";
+    else { forget(p); p.url = URL.createObjectURL(new Blob([m.png], { type: "image/png" })); p.cut = true; }
     drawSlots();
+    guessSides();
+  }
+  if (m.type === "sides" && m.id === sidesJob) {
+    // If the guess failed, use the usual order: front, right, back, left.
+    usable().forEach((p, i) => { if (!p.sure) p.side = m.sides?.[p.job] ?? [0, 2, 4, 6, 1, 3, 5, 7][i % 8]; });
+    photos.sort((a, b) => (a.side ?? 9) - (b.side ?? 9));
+    drawSlots();
+    guessSides();
   }
   if (m.type === "done") {
     busy(false);
@@ -332,10 +397,10 @@ $("build").onclick = async () => {
   const kind = document.querySelector("[name=kind]:checked").value;
   const job = { type: "build", kind, options: { system: $("system").value, layers: +$("layers").value, max_colours: +$("colours").value, stand: $("stand").value, effort: 500 } };
   if (kind === "photos") {
-    const use = photos.filter((p) => p.data && !p.error);
-    if (!use.length) return status("Add at least one photo first.", true);
-    if (photos.some((p) => p.error)) return status("Replace or remove the photo that could not be read.", true);
-    Object.assign(job, { photos: use.map(({ data, azimuth }) => ({ data, azimuth })), title: "My figurine" });
+    if (looking()) { waiting = true; busy(true); return status("Looking at your photos…"); }
+    const use = usable().filter((p) => !isSpare(p));
+    if (!use.length) return status(photos.length ? "None of these photos can be used. Try a plainer backdrop." : "Add at least one photo first.", true);
+    Object.assign(job, { photos: use.map((p) => ({ data: p.data, azimuth: p.side * 45 })), title: "My figurine" });
   } else {
     if (!scan) return status("Choose a 3D file first.", true);
     Object.assign(job, { name: scan.name, data: new Uint8Array(await scan.arrayBuffer()), up: $("up").value, turn: +$("turn").value,

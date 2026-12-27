@@ -18,16 +18,27 @@ import sys, io, json
 sys.path.insert(0, "/app")
 import numpy as np
 from PIL import Image
-from brickfig import pipeline, plan, photos
+from brickfig import pipeline, plan, photos, sides
 from brickfig.export import read_stock
 
-def cutout(data):
-    v = photos.make_view(data.to_bytes(), 0)
+views = {}
+
+def cutout(id, data):
+    v = views[id] = photos.make_view(data.to_bytes(), 0)
     ys, xs = np.nonzero(v.mask)
     a = np.dstack([v.rgb, v.mask.astype(np.uint8) * 255])[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
     f = io.BytesIO()
     Image.fromarray(a).save(f, "PNG")
     return f.getvalue()
+
+def find_sides(items):
+    """[{id, side or -1}] -> {id: side 0 to 7}, judging all photos of the set together."""
+    items = items.to_py()
+    ids = [p["id"] for p in items]
+    for old in set(views) - set(ids):
+        del views[old]
+    known = {i: p["side"] * 45 for i, p in enumerate(items) if p["side"] >= 0}
+    return json.dumps({i: a // 45 for i, a in zip(ids, sides.guess([views[i] for i in ids], known))})
 
 def build(job):
     job = job.to_py()
@@ -63,15 +74,17 @@ onmessage = ({ data: job }) => {
     try {
       const py = await ready;
       if (job.type === "cutout") {
-        const r = py.globals.get("cutout")(new Uint8Array(job.data));
+        const r = py.globals.get("cutout")(job.id, new Uint8Array(job.data));
         const png = r.toJs();
         r.destroy();
         postMessage({ type: "cutout", id: job.id, png });
+      } else if (job.type === "sides") {
+        postMessage({ type: "sides", id: job.id, sides: JSON.parse(py.globals.get("find_sides")(job.photos)) });
       } else {
         postMessage({ type: "done", files: JSON.parse(py.globals.get("build")(job)) });
       }
     } catch (e) {
-      postMessage({ type: job.type === "cutout" ? "cutout" : "error", id: job.id, error: plain(e) });
+      postMessage({ type: job.type === "build" ? "error" : job.type, id: job.id, error: plain(e) });
     }
   });
 };

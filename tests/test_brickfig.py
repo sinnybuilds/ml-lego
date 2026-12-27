@@ -13,7 +13,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from brickfig import export, figures, mesh, net, photos, pipeline, plan, render, stability, voxel   # noqa: E402
+from brickfig import export, figures, mesh, net, photos, pipeline, plan, render, sides, stability, voxel   # noqa: E402
 from brickfig.palette import default_palette, load_palette                                          # noqa: E402
 from brickfig.parts import SYSTEMS, shapes                                                          # noqa: E402
 
@@ -321,6 +321,22 @@ def test_example_photos_become_a_penguin():
     # The beak is the furthest forward part of the head, and it is orange.
     head = [(y, b) for b in m.bricks if 16 <= b.z <= 23 for _, y in b.cells]
     assert PAL.names[min(head, key=lambda t: t[0])[1].colour] == "Orange"
+
+
+def test_sides_of_unordered_photos():
+    order = ("left", "front", "back", "right")
+    items = [((ROOT / "examples" / f"penguin-{s}.jpg").read_bytes(), None, None) for s in order]
+    assert [az for _, az, _ in pipeline.find_sides(items)] == [270, 0, 180, 90]
+
+
+def test_sides_are_shared_out():
+    flat = np.log(np.full(8, 1 / 8))
+    front = np.log(np.array([.7, .02, .2, .02, .02, .01, .01, .02]))
+    assert sorted(sides.share_out([front, front])) == [0, 2]             # the second-best side is close enough
+    sure = np.log(np.array([.993] + [.001] * 7))
+    assert sides.share_out([sure, sure]) == [0, 0]                       # two photos of the same side
+    assert sides.share_out([front, flat], known={1: 0})[1] == 0                # a side the user chose is kept
+    assert len(sides.share_out([flat] * 30)) == 30
 
 
 def test_blank_photo_is_refused():

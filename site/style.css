@@ -44,20 +44,21 @@ aside h3{font-size:17px;margin:26px 0 10px}
 .seg span{display:block;text-align:center;padding:9px;border-radius:10px;color:var(--soft)}
 .seg input:checked+span{background:var(--panel);color:var(--ink);font-weight:600}
 .seg input:focus-visible+span{outline:3px solid var(--focus)}
-.slots{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.slot,.drop{position:relative;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;background:var(--fill);border-radius:14px;padding:12px;cursor:pointer;overflow:hidden}
-.slot{height:124px}.drop{padding:22px 16px;margin-top:14px;justify-content:center}
-.slot:hover,.drop:hover,.over{outline:2px solid var(--soft)}
-.slot input,.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
-.slot:focus-within,.drop:focus-within{outline:3px solid var(--focus)}
-.slot b,.drop b{font-weight:600;overflow-wrap:anywhere}
-.slot span,.drop span{font-size:13px;color:var(--soft)}
-.slot.has b,.slot.has span{background:var(--panel);align-self:flex-start;padding:0 7px;border-radius:6px}
+.slots{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.drop{position:relative;display:flex;flex-direction:column;justify-content:center;gap:1px;background:var(--fill);border-radius:14px;padding:26px 16px;margin-top:14px;text-align:center;border:2px dashed var(--line);cursor:pointer;overflow:hidden}
+.drop:hover,.over{outline:2px solid var(--soft)}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.drop:focus-within{outline:3px solid var(--focus)}
+.drop b{font-weight:600;overflow-wrap:anywhere}
+.drop span{font-size:13px;color:var(--soft)}
+.slot{position:relative;display:flex;flex-direction:column;gap:6px;background:var(--fill);border-radius:14px;padding:10px;min-width:0}
+.pic{height:112px;margin-right:0}
+.pic img{display:block;width:100%;height:100%;object-fit:contain}
+.slot select{width:100%}
+.slot span{font-size:13px;line-height:1.3;color:var(--soft)}
 .slot.bad span{color:var(--bad)}
-.slot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
-.slot b,.slot span{position:relative;pointer-events:none}
-.slot .x{position:absolute;top:0;right:0;width:44px;height:44px;font-size:20px;z-index:1}
-.slot .angle{position:relative;z-index:1;opacity:1;width:92px;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:0 8px;cursor:text}
+.slot.spare .pic{opacity:.4}
+.slot .x{position:absolute;top:0;right:0;width:44px;height:44px;font-size:20px;border-radius:14px}
 .link{color:var(--focus);padding:12px 0;font-size:15px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #scan .row{margin-top:12px}

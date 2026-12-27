@@ -126,8 +126,9 @@ def _colour(rng):
     return tuple(v - v * s * np.clip(np.minimum(k, 4 - k), 0, 1))
 
 
-def random_figure(rng):
-    kind = rng.choice(["biped", "biped", "animal", "blobs", "object"])
+def random_figure(rng, faces=False):
+    """faces: only figures with a clear front, whose faces and bellies vary more."""
+    kind = rng.choice(["biped", "biped", "animal"] if faces else ["biped", "biped", "animal", "blobs", "object"])
     cols = [_colour(rng) for _ in range(5)]
     c = lambda: cols[rng.integers(5)]
     u = rng.uniform
@@ -142,9 +143,20 @@ def random_figure(rng):
 
     def face(cx, cy, cz, r):
         pair_x = r[0] * u(.3, .5)
+        if faces and rng.random() < .45:         # pale mask or muzzle
+            P.append(Part((cx, cy - r[1], cz + r[2] * u(-.5, .1)), (r[0] * u(.45, .95), r[1] * u(.4, .9), r[2] * u(.35, .9)),
+                          tuple(1 - (1 - np.array(c())) * .3), paint=True))
+        size = u(.7, 2) if faces else 1
+        if faces and rng.random() < .35:         # whites of the eyes
+            for s in (-1, 1):
+                P.append(Part((cx + s * pair_x, cy - r[1], cz + r[2] * .15), (r[0] * .22 * size, r[1] * .55, r[2] * .27 * size),
+                              (.95, .95, .95), paint=True))
         for s in (-1, 1):
-            P.append(Part((cx + s * pair_x, cy - r[1], cz + r[2] * u(0, .3)), (r[0] * .14, r[1] * .5, r[2] * .18),
-                          (.06, .06, .07), paint=True))
+            P.append(Part((cx + s * pair_x, cy - r[1], cz + r[2] * (.15 if faces else u(0, .3))),
+                          (r[0] * .14 * size, r[1] * .5, r[2] * .18 * size), (.06, .06, .07), paint=True))
+        if faces and rng.random() < .4:          # mouth
+            P.append(Part((cx, cy - r[1], cz - r[2] * u(.3, .55)), (r[0] * u(.12, .4), r[1] * .5, r[2] * u(.05, .12)),
+                          (.5, .1, .1) if rng.random() < .5 else (.06, .06, .07), paint=True))
         if rng.random() < .5:
             k = u(.12, .35)
             P.append(Part((cx, cy - r[1] * u(.9, 1.1), cz - r[2] * .15), (r[0] * k, r[1] * u(.2, .6), r[2] * k * .8), c()))
@@ -164,6 +176,8 @@ def random_figure(rng):
         if rng.random() < .9:
             pair(bw + u(-.01, .08), u(-.1, .04), bz + bh * u(.05, .45), (u(.04, .11), u(.05, .12), u(.1, .28)), c(), e(), e(),
                  u(-70, 20) if rng.random() < .4 else 0, u(-75, 5) if rng.random() < .8 else u(0, 120), wobble=.03 * (rng.random() < .4))
+        if faces and rng.random() < .4:          # belly or shirt front
+            P.append(Part((0, -bd, bz - bh * u(-.1, .3)), (bw * u(.45, .85), bd * u(.4, .8), bh * u(.5, .9)), c(), paint=True))
         face(0, 0, hz, hr)
         top = hz + hr[2]
         t = rng.random()

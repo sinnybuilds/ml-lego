@@ -21,4 +21,4 @@ brickfig = "brickfig.cli:main"
 packages = ["brickfig"]
 
 [tool.setuptools.package-data]
-brickfig = ["photonet.npz"]
+brickfig = ["photonet.npz", "sidenet.npz"]

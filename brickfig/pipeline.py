@@ -2,7 +2,7 @@
 import io
 import os
 import zipfile
-from . import export, mesh, photos, plan, voxel
+from . import export, mesh, photos, plan, sides, voxel
 from .palette import default_palette
 from .parts import SYSTEMS
 
@@ -14,6 +14,13 @@ def from_scan(name, data, options, palette=None, up=None, turn=0.0, read=lambda 
     progress("Filling the shape", 0.05)
     v = voxel.voxelise(m, options.layers, SYSTEMS[options.system].ratio, palette)
     return plan.build(v, palette, options, progress)
+
+
+def find_sides(items):
+    """Fill in the azimuth of every item that has None there (see from_photos)."""
+    views = [photos.make_view(data, az or 0, mask) for data, az, mask in items]
+    found = sides.guess(views, {i: az for i, (_, az, _) in enumerate(items) if az is not None})
+    return [(data, new if az is None else az, mask) for (data, az, mask), new in zip(items, found)]
 
 
 def from_photos(items, options, palette=None, use_net=True, progress=lambda t, s: None):

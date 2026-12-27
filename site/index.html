@@ -43,9 +43,11 @@
       </div>
 
       <div id="photos">
-        <p class="hint">Use a plain backdrop, hold the camera level with the figurine, and leave space around it. The front photo is enough to try; all four sides work best.</p>
+        <label class="drop" id="photoDrop"><input type="file" id="photoFiles" accept="image/*,.heic,.heif" multiple><b>Drop your photos here</b><span>Or click to choose them. Add as many as you like, in any order.</span></label>
+        <p class="hint">Use a plain backdrop and hold the camera level with the figurine. One front photo is enough to try. The front, back and both sides work best.</p>
+        <p class="note" id="photoNote" role="status" aria-live="polite" hidden></p>
         <div class="slots" id="slots"></div>
-        <button class="link" id="addView" type="button">Add a photo from another angle</button>
+        <button class="link" id="clearPhotos" type="button" hidden>Remove all photos</button>
       </div>
       <div id="scan" hidden>
         <label class="drop" id="scanDrop"><input type="file" id="scanFile" accept=".obj,.stl,.ply,.glb,.gltf,.zip"><b id="scanName">Choose a 3D file</b><span>.glb, .ply, .obj or .stl, or a .zip with its textures</span></label>

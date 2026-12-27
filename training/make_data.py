@@ -1,6 +1,7 @@
 """Make training data for PhotoNet: random procedural figures, "photos" of each, and labelled points.
 
     python training/make_data.py --out /tmp/photonet --count 10000
+    python training/make_data.py --out /tmp/sidenet --count 10000 --faces      (pictures only, for train_sides.py)
 """
 import argparse
 import os
@@ -15,11 +16,12 @@ from brickfig.photos import View, crop, scale_for                            # n
 RES, POINTS, VIEWS = 88, 5000, 7
 
 
-def one(seed):
+def one(job):
+    seed, faces = job
     rng = np.random.default_rng(seed)
-    parts = figures.random_figure(rng)
+    parts = figures.random_figure(rng, faces)
     lo, hi = figures.bounds(parts)
-    cell = float((hi - lo).max()) / RES
+    cell = float((hi - lo).max()) / (64 if faces else RES)
     lo = lo - cell
     lab = figures.rasterise(parts, lo, cell, tuple(np.ceil((hi - lo) / cell).astype(int) + 2))
     used = np.argwhere(lab)
@@ -43,6 +45,8 @@ def one(seed):
         views.append(View((rgb * 255).astype(np.uint8), m, t))
     s = scale_for(views)
     images = np.stack([(crop(v, s) * 255).round().astype(np.uint8) for v in views])
+    if faces:
+        return images, az.astype(np.float32)
 
     # Half the points anywhere in the box around the figure, half close to its surface.
     n = POINTS // 2
@@ -69,11 +73,12 @@ def main():
     ap.add_argument("--count", type=int, default=10000)
     ap.add_argument("--workers", type=int, default=os.cpu_count())
     ap.add_argument("--seed", type=int, default=1_000_000)
+    ap.add_argument("--faces", action="store_true", help="figures with a clear front, pictures only")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    out = [[], [], [], []]
+    out = [[] for _ in range(2 if a.faces else 4)]
     with Pool(a.workers) as pool:
-        for k, r in enumerate(pool.imap_unordered(one, range(a.seed, a.seed + a.count), chunksize=8), 1):
+        for k, r in enumerate(pool.imap_unordered(one, ((s, a.faces) for s in range(a.seed, a.seed + a.count)), chunksize=8), 1):
             if r:
                 for o, v in zip(out, r):
                     o.append(v)
