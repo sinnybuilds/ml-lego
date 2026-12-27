@@ -45,7 +45,7 @@ without PyTorch.
 They are copies stored in `site/vendor/`, so nothing breaks if you never update them. The versions are listed in
 `site/vendor/README.md`. For three.js, the exact command is at the top of `tools/three_entry.js`. For Pyodide, replace
 the files with those from the `pyodide` npm package and the matching numpy and Pillow wheels from the Pyodide release,
-then update the file names in `site/worker.js` and `site/app.js`.
+then update the file names in `site/app.js`.
 
 ## Move or back up
 
