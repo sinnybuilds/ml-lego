@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>What can I build? Ideas from the bricks you own</title>
+<meta name="description" content="Enter the bricks and colours you own and see which letters, mini flowers and small models you can build, with step-by-step instructions.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='11' width='26' height='17' rx='2' fill='%23ffcf24'/%3E%3Crect x='7' y='6' width='7' height='6' rx='1' fill='%23ffcf24'/%3E%3Crect x='18' y='6' width='7' height='6' rx='1' fill='%23ffcf24'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="build.css">
+<script type="importmap">{"imports":{"three":"../vendor/three/three.bundle.js"}}</script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="#ideas"><span class="mark" aria-hidden="true"></span>What can I build?</a>
+  <nav aria-label="Pages"><a href="#ideas" id="n-ideas">Ideas</a><a href="#bricks" id="n-bricks">My bricks</a><a href="../">Figurine builder</a></nav>
+</header>
+
+<main id="ideas">
+  <p class="notice" id="sampleNote" hidden>These ideas use a sample set of bricks. <a href="#bricks">Add your own bricks</a> to see what you can build.</p>
+  <section class="hero" aria-labelledby="lettersTitle">
+    <div class="ask">
+      <h1 id="lettersTitle">Write it in bricks</h1>
+      <label class="field">Letters, numbers or ♥<input id="text" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" value="HI♥"></label>
+      <fieldset class="styles" id="styles"><legend>Style</legend></fieldset>
+      <label class="field small">Colour<select id="wordColour"></select></label>
+      <p id="wordStatus" class="status" role="status"></p>
+      <a class="primary" id="wordOpen" href="#word">See the steps</a>
+    </div>
+    <div class="show" id="wordShow"></div>
+    <div class="alphabet"><p id="alphabetText"></p><div id="alphabet"></div></div>
+  </section>
+  <section aria-labelledby="flowersTitle"><h2 id="flowersTitle">Mini flowers</h2><div class="cards" id="g-flowers"></div></section>
+  <section aria-labelledby="thingsTitle"><h2 id="thingsTitle">Little things</h2><div class="cards" id="g-things"></div></section>
+</main>
+
+<main id="build" hidden>
+  <section class="stage" aria-label="Model">
+    <div class="title"><a href="#ideas" class="back">‹ All ideas</a><h1 id="name"></h1><p id="facts"></p></div>
+    <div id="stageShow"></div>
+    <div class="player">
+      <button id="prev" class="round" aria-label="Previous step">‹</button>
+      <div class="track"><label for="step" id="stepLabel">Step</label><input id="step" type="range" min="1" max="1" value="1"></div>
+      <button id="next" class="round" aria-label="Next step">›</button>
+      <button id="play" class="pill">Play</button>
+    </div>
+  </section>
+  <aside>
+    <section id="stepPanel" hidden><h2 id="stepTitle"></h2><p id="stepNote" class="note"></p><div id="stepParts" class="chips"></div><figure id="plan"></figure></section>
+    <section id="verdict" aria-live="polite"></section>
+    <section id="make"></section>
+    <section><h2 id="partsTitle"></h2><div id="parts"></div></section>
+    <section><h2>Strength</h2><dl id="checks"></dl></section>
+    <footer><button id="print" class="link">Print instructions</button><button id="saveParts" class="link">Save parts list</button><button id="saveMissing" class="link">Save shopping list</button></footer>
+  </aside>
+</main>
+
+<main id="bricks" hidden>
+  <div class="head"><div><h1>My bricks</h1><p id="bricksCount"></p></div>
+    <div class="actions"><label class="pill file">Import a list<input type="file" id="file" accept=".csv,.tsv,.txt,text/csv"></label><button class="pill" id="export">Save a copy</button><button class="pill" id="clear">Remove all</button></div></div>
+  <p id="message" class="notice" role="status" hidden></p>
+  <p class="lead">Choose a colour, then count the bricks you have in it. Your list stays in this browser, so save a copy now and then.</p>
+  <h2 id="colourTitle">Colour</h2>
+  <div id="swatches" role="radiogroup" aria-labelledby="colourTitle"></div>
+  <button class="link" id="moreColours"></button>
+  <h2 id="partsIn"></h2>
+  <div id="counts"></div>
+  <details><summary>Import from a LEGO set or a spreadsheet</summary>
+    <p>A list is a CSV file with the columns Part, Color and Quantity, such as <code>3001,4,12</code> for twelve red 2 × 4 bricks. Colour names work too. Importing adds to the list you already have.</p>
+    <p>To add a whole set, find it on <a href="https://rebrickable.com/sets/" target="_blank" rel="noopener">rebrickable.com</a>, export its parts as a Rebrickable CSV file, and import that file here. Do this once for each set you own.</p>
+    <label class="field">Or paste the list<textarea id="paste" rows="5" placeholder="Part,Color,Quantity"></textarea></label><button class="pill" id="pasteAdd">Add these bricks</button>
+  </details>
+</main>
+<div id="printout" aria-hidden="true"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

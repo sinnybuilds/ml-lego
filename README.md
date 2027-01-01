@@ -93,6 +93,11 @@ unusual poses come out simplified. For more detail, make a 3D file with a large 
 
 A phone scanning app that exports `.glb`, `.ply` or `.obj` also works well.
 
+## What can I build?
+
+A second page, `build/`, takes the bricks you own and suggests letters, mini flowers and small models with steps. See
+[BUILDING.md](BUILDING.md).
+
 ## Known limits
 
 - Bricks only: no slopes, sideways studs or hinges yet.
