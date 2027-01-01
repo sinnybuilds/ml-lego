@@ -2,15 +2,16 @@
 
     brickfig scan figure.glb -o out/
     brickfig photos front.jpg right.jpg back.jpg left.jpg -o out/
+    brickfig photos --any-order *.jpg -o out/
     brickfig photos --view 0 a.jpg --view 45 b.jpg -o out/
 """
 import argparse
 import os
 import sys
-from . import pipeline, plan
-from .export import read_stock
+from . import pipeline, plan, sides
 from .palette import default_palette, load_palette
 from .parts import SYSTEMS
+from .stock import Stock, read_stock
 
 
 def parser():
@@ -26,7 +27,9 @@ def parser():
     common.add_argument("--stand", choices=["auto", "always", "never"], default="auto")
     common.add_argument("--effort", type=int, default=900, help="improvement rounds; more is slower and stronger")
     common.add_argument("--palette", help='JSON file of colours you can use: {"Red": "#C91A09", ...}')
-    common.add_argument("--stock", help="CSV of bricks you own (shape,colour,count); adds a missing column to the parts list")
+    common.add_argument("--stock", help="CSV of bricks you own (Part,Color,Quantity); they are used first, and to-buy.csv lists the rest")
+    common.add_argument("--only-stock", action="store_true",
+                        help="use nothing but the bricks in --stock: colours are swapped and the model shrinks if needed")
     s = sub.add_parser("scan", parents=[common], help="start from .obj, .stl, .ply, .glb, or a .zip with textures")
     s.add_argument("file")
     s.add_argument("--up", choices=["y", "z"], help="which axis points up in the file")
@@ -35,6 +38,8 @@ def parser():
     p.add_argument("files", nargs="*", help="up to four photos, in the order front, right side, back, left side")
     p.add_argument("--view", nargs=2, action="append", metavar=("DEGREES", "FILE"), default=[],
                    help="a photo from any direction: 0 front, 90 right, 180 back, 270 left")
+    p.add_argument("--any-order", nargs="+", metavar="FILE", default=[],
+                   help="photos in any order; the side each one shows is guessed and printed so you can check it")
     p.add_argument("--no-net", action="store_true", help="use outlines only, without the neural network")
     p.add_argument("--rembg", action="store_true", help="cut out the figure with the optional rembg package")
     return ap
@@ -51,7 +56,11 @@ def main(argv=None):
         stock = None
         if a.stock:
             with open(a.stock, encoding="utf-8-sig") as f:
-                stock = read_stock(f.read())
+                stock = Stock(read_stock(f.read()), a.system, pal, a.only_stock)
+            if not stock.start:
+                sys.exit(f"none of the bricks in {a.stock} can be used with --system {a.system}")
+        elif a.only_stock:
+            sys.exit("--only-stock needs --stock")
         if a.cmd == "scan":
             folder = os.path.dirname(os.path.abspath(a.file))
 
@@ -63,12 +72,12 @@ def main(argv=None):
                 data, name = f.read(), a.file
             if name.lower().endswith(".zip"):
                 name, data, read = pipeline.zip_reader(data)
-            model = pipeline.from_scan(name, data, o, pal, a.up, a.turn, read, say)
+            model = pipeline.from_scan(name, data, o, pal, a.up, a.turn, read, say, stock)
             title = a.name or os.path.splitext(os.path.basename(a.file))[0]
         else:
             if len(a.files) > 4:
                 sys.exit("give at most four photos in order, or use --view DEGREES FILE for each one")
-            views = list(zip((0, 90, 180, 270), a.files)) + [(float(d), f) for d, f in a.view]
+            views = list(zip((0, 90, 180, 270), a.files)) + [(float(d), f) for d, f in a.view] + [(None, f) for f in a.any_order]
             if not views:
                 sys.exit("give at least one photo")
             items = []
@@ -79,7 +88,12 @@ def main(argv=None):
                     from rembg import remove
                     data = remove(data)
                 items.append((data, az, None))
-            model = pipeline.from_photos(items, o, pal, not a.no_net, say)
+            if a.any_order:
+                items = pipeline.find_sides(items)
+                print("sides: " + ", ".join(f"{os.path.basename(f)} = {sides.NAMES[round(az / 45) % 8]}"
+                                            for (_, f), (_, az, _) in zip(views, items)))
+                print("If one is wrong, give the right angles with --view.")
+            model = pipeline.from_photos(items, o, pal, not a.no_net, say, stock)
             title = a.name or "Figurine"
     except (OSError, ValueError) as e:
         sys.exit(f"brickfig: {e}")
@@ -92,6 +106,12 @@ def main(argv=None):
           f"shape match {r['shape_match']:.0%}")
     print(f"in one piece: {'yes' if r['connected'] else 'NO'}; stands: {'yes' if r['stands'] else 'NO'} "
           f"(tips at {r['balance']['tip_degrees']} degrees); held by one brick only: {r['weak']}")
+    if stock:
+        k = r["stock"]
+        print(f"bricks you own: {k['used']}; to buy: {k['missing']}"
+              + "".join(f"; {a} became {b}" for a, b in k["swaps"]))
+        if "layers_wanted" in k:
+            print(f"made {model.options.layers} layers tall instead of {k['layers_wanted']} to suit your bricks")
     print(f"open {os.path.join(a.out, 'instructions.html')}")
 
 

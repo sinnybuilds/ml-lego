@@ -16,7 +16,7 @@ def id_grid(model):
 
 
 def parts_list(model, stock=None):
-    """Rows sorted by colour then size. stock: {(shape, colour name): count} of bricks already owned."""
+    """Rows sorted by colour then size. stock: a stock.Stock of the bricks already owned."""
     p = model.palette
     count = Counter((b.shape.name, b.shape.part, b.colour) for b in model.bricks)
     rows = [{"shape": s, "part": part, "colour": p.names[c], "colour_id": p.ids[c], "hex": p.hex[c],
@@ -27,20 +27,9 @@ def parts_list(model, stock=None):
     rows.sort(key=lambda r: (-totals[r["colour"]], r["colour"], r["shape"] == "corner", r["shape"]))
     if stock is not None:
         for r in rows:
-            r["owned"] = min(r["count"], stock.get((r["shape"], r["colour"].lower()), 0))
+            r["owned"] = min(r["count"], stock.start[r["shape"], p.names.index(r["colour"])])
             r["missing"] = r["count"] - r["owned"]
     return rows
-
-
-def read_stock(text):
-    """CSV with columns shape, colour, count. Shapes: 1x1, 2x4, corner."""
-    out = Counter()
-    for r in csv.DictReader(io.StringIO(text)):
-        r = {k.strip().lower(): (v or "").strip() for k, v in r.items() if k}
-        if not {"shape", "colour", "count"} <= set(r):
-            raise ValueError("the stock file needs the columns shape, colour and count")
-        out[(r["shape"].lower().replace("×", "x"), r["colour"].lower())] += int(r["count"])
-    return out
 
 
 def to_dict(model, name="Figurine", stock=None):

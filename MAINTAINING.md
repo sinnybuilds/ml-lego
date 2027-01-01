@@ -9,10 +9,12 @@ with `python -m http.server`.
 | To change | Look in |
 |---|---|
 | How photos become a shape | `brickfig/photos.py`, `brickfig/net.py`; training in `training/` |
+| How the side of each photo is guessed | `brickfig/sides.py`; training in `training/train_sides.py` |
 | How scans become a shape | `brickfig/mesh.py`, `brickfig/voxel.py` |
 | Bricks that exist, their weight and grip | `brickfig/parts.py` |
 | Brick colours | `brickfig/palette.py`, or pass your own with `--palette` |
 | How bricks are chosen and strengthened | `brickfig/plan.py` (the score is `Graph.cost` in `stability.py`) |
+| How owned bricks are read and used | `brickfig/stock.py`; shrinking to fit is `design` in `brickfig/pipeline.py` |
 | Balance and strength checks | `brickfig/stability.py` |
 | Step order, instruction pages, file formats | `brickfig/steps.py`, `brickfig/export.py` |
 | The website | `site/` (no framework, no build step beyond `tools/build_site.py`) |
@@ -26,10 +28,10 @@ with `python -m http.server`.
 
 Known good versions: Python 3.13, numpy 2.5, Pillow 13.0, PyTorch 2.9. If a newer one breaks something, install these.
 
-## Retrain the network
+## Retrain the networks
 
-**Without your own computer:** Actions > **Retrain the network** > Run workflow. When it finishes, download `photonet`
-from the bottom of the run page, unzip it, and replace `brickfig/photonet.npz`.
+**Without your own computer:** Actions > **Retrain the network** > Run workflow. When it finishes, download `networks`
+from the bottom of the run page, unzip it, and replace `photonet.npz` and `sidenet.npz` in `brickfig/`.
 
 **On your computer:** see "Development" in the [README](README.md).
 
@@ -38,7 +40,7 @@ kind of figure it gets wrong, add that kind of shape there and retrain. Measure 
 models before and after. Keep the old weights until the new ones score better.
 
 If you change the network's layers in `training/train.py`, make the same change in `brickfig/net.py`, which runs it
-without PyTorch.
+without PyTorch. The same goes for `training/train_sides.py` and `brickfig/sides.py`.
 
 ## Update the website's bundled libraries
 

@@ -33,6 +33,7 @@ class Brick:
     z: int
     shape: object
     colour: int
+    real: int = ANY           # the colour taken from the owned bricks, for a hidden brick whose colour is free
 
     @property
     def cells(self):
@@ -124,8 +125,11 @@ def paint(volume, palette, max_colours, smooth):
 
 # ---------------------------------------------------------------- tiling
 class Tiler:
-    def __init__(self, grid, system, seed=1):
+    def __init__(self, grid, system, seed=1, stock=None, filler=0):
         self.grid = grid
+        self.stock, self.filler = stock, filler
+        if stock:
+            stock.reset()
         self.shapes = shapes(system)
         self.sizes = sorted({len(s.cells) for s in self.shapes}, reverse=True)
         self.ids = np.full(grid.shape, -1, int)
@@ -138,12 +142,16 @@ class Tiler:
 
     def add(self, b):
         self.bricks[self.next] = b
+        if self.stock:
+            b.real = self.stock.take(b.shape.name, b.colour, self.filler)
         for x, y in b.cells:
             self.ids[x, y, b.z] = self.next
         self.next += 1
 
     def remove(self, i):
         b = self.bricks.pop(i)
+        if self.stock:
+            self.stock.give_back(b.shape.name, b.real)
         for x, y in b.cells:
             self.ids[x, y, b.z] = -1
         return b
@@ -158,6 +166,7 @@ class Tiler:
         solid_up = {c: z + 1 < nz and grid[c[0], c[1], z + 1] != EMPTY for c in free}
         solid_dn = {c: z > 0 and grid[c[0], c[1], z - 1] != EMPTY for c in free}
         rnd = self.rng.random
+        stock = self.stock
         order = sorted(free, key=lambda c: (solid_up[c] + solid_dn[c],
                                             sum((c[0] + i, c[1] + j) in free for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1))),
                                             rnd() * noise, c[1], c[0]))
@@ -167,6 +176,8 @@ class Tiler:
                 continue
             cx, cy = cell
             best, score = None, -1e9
+            if stock:
+                helps = {c: stock.helps(c) for c in set(free.values())}
             for shape, offs, ax, ay in self.placements:
                 cols, fp = set(), []
                 for i, j in offs:
@@ -197,6 +208,10 @@ class Tiler:
                                 s -= 30            # same footprint stacked straight on: no lock
                     if cols:
                         s -= 3 * sum(free[c] == ANY for c in fp)
+                    if stock:
+                        c = next(iter(cols)) if cols else ANY
+                        if helps[c] and not stock.has(shape.name, c):
+                            s -= 1000 if stock.only else 12 * n + 30
                     if shape.name == "corner":
                         s += 3
                     elif shape.w != shape.d and (shape.w > shape.d) == along_x:
@@ -329,16 +344,20 @@ def improve(t, rounds):
     """Local search: rebuild small patches, keep changes that make the model stronger or simpler."""
     if rounds <= 0:
         return
+    dear = 0 if not t.stock else 40 if t.stock.only else 10          # cost of each brick that is not owned
+    short = lambda: t.stock.short * dear if dear else 0
     g = stability.Graph(t.bricks, t.ids)
-    cost = g.cost()
+    cost = g.cost() + short()
     for r in range(rounds):
         bad = g.trouble()
+        if dear and t.stock.short:
+            bad = bad + [i for i, b in t.bricks.items() if t.stock.left[b.shape.name, b.real] < 0]
         pool = bad if bad and t.rng.random() < 0.7 else list(t.bricks)
         i = t.rng.choice(pool)
         x, y = t.rng.choice(t.bricks[i].cells)
         gone, first = t.redo((x, y, t.bricks[i].z), t.rng.choice((2, 3, 4)), t.rng.choice((0.3, 1.0, 2.0)))
         g2 = stability.Graph(t.bricks, t.ids)
-        new = g2.cost()
+        new = g2.cost() + short()
         if new <= cost:
             g, cost = g2, new
         else:
@@ -427,7 +446,8 @@ def rehide(grid, solid):
     return grid
 
 
-def build(volume, palette, options, progress=lambda text, share: None):
+def build(volume, palette, options, progress=lambda text, share: None, stock=None):
+    """stock: a stock.Stock of owned bricks to design with, or None."""
     if options.system not in SYSTEMS:
         raise ValueError(f"unknown brick system '{options.system}'")
     system = SYSTEMS[options.system]
@@ -437,6 +457,16 @@ def build(volume, palette, options, progress=lambda text, share: None):
     n_target = int((target != EMPTY).sum())
     counts = np.bincount(target[target >= 0], minlength=len(palette))
     filler = int(counts.argmax())
+    swaps = {}
+    if stock:
+        swaps = stock.choose_colours({int(c): int(counts[c]) for c in np.nonzero(counts)[0]}, palette)
+        new = np.arange(len(palette))
+        for a, b in swaps.items():
+            new[a] = b
+        target[target >= 0] = new[target[target >= 0]]
+        stock.shown = set(swaps.values())
+        used, have = np.bincount(target[target >= 0], minlength=len(palette)), stock.area()
+        filler = max(range(len(palette)), key=lambda c: (have[c] - used[c], used[c])) if have else filler
     figure, stand, necks = target.copy(), 0, 0        # stand: studs it reaches past the feet
     if options.stand == "always":
         stand = 1
@@ -445,7 +475,7 @@ def build(volume, palette, options, progress=lambda text, share: None):
         progress("Laying bricks", 0.1 + 0.1 * attempt)
         grid = add_stand(figure, filler, stand) if stand else figure.copy()
         shell, inner = hollow(grid, options.wall)
-        t = Tiler(shell, system, options.seed)
+        t = Tiler(shell, system, options.seed, stock, filler)
         t.tile_all()
         added = connect(t, inner)
         improve(t, options.effort // 3)
@@ -470,7 +500,7 @@ def build(volume, palette, options, progress=lambda text, share: None):
     bricks = sorted(t.bricks.values(), key=lambda b: (b.z, b.y, b.x))
     for b in bricks:
         if b.colour == ANY:
-            b.colour = filler
+            b.colour = b.real if stock else filler
     ids = np.full(t.ids.shape, -1, int)
     for i, b in enumerate(bricks):
         for x, y in b.cells:
@@ -491,5 +521,8 @@ def build(volume, palette, options, progress=lambda text, share: None):
     solid = solid | hollow(target, options.wall)[1]
     rep.update(shape_match=round(float((solid & want).sum() / (solid | want).sum()), 4),
                cells_wanted=n_target, stand=stand > 0, necks_thickened=necks)
+    if stock:
+        rep["stock"] = {"only": stock.only, "used": len(bricks) - stock.short, "missing": stock.short,
+                        "swaps": [[palette.names[a], palette.names[b]] for a, b in swaps.items() if a != b]}
     model.report = rep
     return model

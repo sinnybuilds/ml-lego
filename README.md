@@ -15,7 +15,11 @@ python tools/build_site.py
 python -m http.server -d dist
 ```
 
-Open <http://localhost:8000>. Photos and scans stay on your device: the Python package itself runs inside the page.
+Open <http://localhost:8000>, then drop a bunch of photos or one 3D file anywhere on the page. The side each photo shows
+is guessed, or read from file names such as `cat-back-left.jpg`. Check the guesses: a wrong side spoils the shape. One
+photo is used for each of the eight sides.
+
+Photos and scans stay on your device: the Python package itself runs inside the page.
 
 ### Put it online with GitHub Pages
 
@@ -28,6 +32,7 @@ Open <http://localhost:8000>. Photos and scans stay on your device: the Python p
 
 ```
 brickfig photos front.jpg right.jpg back.jpg left.jpg -o penguin/
+brickfig photos --any-order *.jpg -o penguin/                     # works out the sides, then prints them
 brickfig photos --view 0 a.jpg --view 45 b.jpg -o penguin/        # any angles
 brickfig scan figure.glb --system lego --layers 30 -o figure/
 ```
@@ -41,8 +46,23 @@ The output folder holds:
 | `model.ldr` | opens in BrickLink Studio and other LDraw programs (LEGO systems only) |
 | `model.json` | the model as data, used by the web viewer |
 
-Useful options: `--colours 6` for fewer colours, `--stock bricks.csv` to see which bricks you still need,
+Useful options: `--colours 6` for fewer colours, `--stock bricks.csv` to design with the bricks you own (see below),
 `--palette mine.json` to use only colours you own, `--stand always`. See `brickfig photos --help`.
+
+### Using the bricks you own
+
+Give it a CSV with the columns `Part`, `Color` and `Quantity`, which is what Rebrickable exports. Colours can be numbers or
+names. For nano bricks, which have no part numbers, write the shape, such as `2x4` or `corner`. An example is
+[site/sample-bricks.csv](site/sample-bricks.csv).
+
+- **Mine first** (`--stock bricks.csv`) uses your bricks where they fit, keeps the true colours, and writes the rest to
+  `to-buy.csv`, in the same format.
+- **Only mine** (`--stock bricks.csv --only-stock`) uses nothing else. Colours become the closest ones you own, with
+  different areas kept apart. Hidden bricks take whatever colour is spare. If there are still too few bricks, the model is
+  made smaller until it fits.
+
+On the website the list is kept in your browser, not sent anywhere. Only plain bricks (or plates, for the plates setting)
+are used; slopes, tiles and special parts in the list are ignored.
 
 ### Taking good photos
 
@@ -81,6 +101,12 @@ One photo leaves the depth to guesswork: the example penguin comes out well, the
 Boxy figures gain nothing over plain outlines (the example robot scores 0.74 against 0.78). These tests used rendered
 pictures, not real phone photos.
 
+### How good are the side guesses?
+
+With all four sides given, 98% of photos of unseen made-up figures get the right side (87% with seven photos from random
+angles). On two real 3D models in plain grey or one colour, it is much less sure: nearly always right for four photos of
+the bunny, about half right for the bust. Clear eyes and a coloured face help. Real phone photos are untested, so check.
+
 ### For harder figures: large 3D models
 
 PhotoNet is small enough to run in a browser and was trained only on simple procedural figures, so fine detail and
@@ -111,6 +137,8 @@ Retrain the network (needs PyTorch; about 50 minutes on a 4-core CPU):
 ```
 python training/make_data.py --out /tmp/photonet --count 8000
 python training/train.py --data /tmp/photonet --steps 7000 --batch 16 --points 768
+python training/make_data.py --out /tmp/sidenet --count 10000 --faces
+python training/train_sides.py --data /tmp/sidenet
 python training/evaluate.py some-model.obj
 ```
 

@@ -13,6 +13,7 @@
 <header class="bar">
   <a class="brand" href="./"><span class="mark" aria-hidden="true"></span>Brickfig</a>
   <nav aria-label="Example models" id="examples"></nav>
+  <a class="other" id="ideas" href="build/" hidden>What can I build?</a>
 </header>
 
 <main>
@@ -43,9 +44,11 @@
       </div>
 
       <div id="photos">
-        <p class="hint">Use a plain backdrop, hold the camera level with the figurine, and leave space around it. The front photo is enough to try; all four sides work best.</p>
+        <label class="drop" id="photoDrop"><input type="file" id="photoFiles" accept="image/*,.heic,.heif" multiple><b>Drop your photos here</b><span>Or click to choose them. Add as many as you like, in any order.</span></label>
+        <p class="hint">Use a plain backdrop and hold the camera level with the figurine. One front photo is enough to try. The front, back and both sides work best.</p>
+        <p class="note" id="photoNote" role="status" aria-live="polite" hidden></p>
         <div class="slots" id="slots"></div>
-        <button class="link" id="addView" type="button">Add a photo from another angle</button>
+        <button class="link" id="clearPhotos" type="button" hidden>Remove all photos</button>
       </div>
       <div id="scan" hidden>
         <label class="drop" id="scanDrop"><input type="file" id="scanFile" accept=".obj,.stl,.ply,.glb,.gltf,.zip"><b id="scanName">Choose a 3D file</b><span>.glb, .ply, .obj or .stl, or a .zip with its textures</span></label>
@@ -58,7 +61,21 @@
       <label>Stand<select id="stand"><option value="auto">If needed</option><option value="always">Always</option><option value="never">Never</option></select></label></div>
       <label class="slider">Height <output id="layersOut"></output><input type="range" id="layers" min="10" max="48" value="24"></label>
       <label class="slider">Colours <output id="coloursOut"></output><input type="range" id="colours" min="2" max="16" value="10"></label>
-      <details><summary>Bricks you already own</summary><p class="hint">A CSV file with the columns shape, colour and count. The parts list will show what is still missing.</p><input type="file" id="stock" accept=".csv,text/csv" aria-label="CSV file of bricks you own"></details>
+
+      <h3>Your own bricks</h3>
+      <div id="noStock">
+        <label class="drop small" id="stockDrop"><input type="file" id="stockFile" accept=".csv,text/csv"><b>Add your brick list</b><span>A CSV with the columns Part, Color and Quantity, such as a Rebrickable export</span></label>
+        <button class="link" id="sampleStock" type="button">Try it with sample bricks</button>
+        <a class="link" id="enterStock" href="build/#bricks" hidden>Enter my bricks by tapping</a>
+      </div>
+      <div id="hasStock" hidden>
+        <p class="owned"><b id="stockName"></b><button class="link" id="dropStock" type="button">Remove</button></p>
+        <div class="seg" role="radiogroup" aria-label="How to use your bricks">
+          <label><input type="radio" name="only" value="" checked><span>Mine first</span></label>
+          <label><input type="radio" name="only" value="1"><span>Only mine</span></label>
+        </div>
+        <p class="hint" id="stockHint"></p>
+      </div>
       <button id="build" class="primary" type="button">Build model</button>
       <div id="status" role="status" aria-live="polite"></div>
       <p class="hint">Everything runs in your browser. Your photos and scans never leave this device.</p>
@@ -72,7 +89,7 @@
     </section>
 
     <section id="p-parts" role="tabpanel" aria-labelledby="t-parts" hidden>
-      <h2 id="partsTitle"></h2><div id="partsList"></div>
+      <h2 id="partsTitle"></h2><div id="stockResult"></div><div id="partsList"></div>
     </section>
 
     <section id="p-check" role="tabpanel" aria-labelledby="t-check" hidden>

@@ -28,9 +28,11 @@ jobs:
       - run: pip install -e . pytest
       - run: python training/make_data.py --out "$RUNNER_TEMP/data" --count "$FIGURES"
       - run: python training/train.py --data "$RUNNER_TEMP/data" --steps "$STEPS" --batch 16 --points 768
+      - run: python training/make_data.py --out "$RUNNER_TEMP/sides" --count 10000 --faces
+      - run: python training/train_sides.py --data "$RUNNER_TEMP/sides"
       - uses: actions/upload-artifact@v4
         with:
-          name: photonet
-          path: brickfig/photonet.npz
+          name: networks
+          path: brickfig/*.npz
       - name: Check the new weights
         run: pytest -q
