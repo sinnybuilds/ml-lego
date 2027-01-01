@@ -12,20 +12,21 @@ const colourName = (c) => COLOUR.get(c)?.name ?? `Colour ${c}`;
 // ---------------------------------------------------------------- the brick list, shared with the figurine builder
 const KEY = "brickfig.stock";
 let sample = new Map(), mine = new Map(), undo = null;
+let unread = [];                     // rows in the shared list this page cannot read, kept for the other tool
 const keep = {
   read() { try { return localStorage.getItem(KEY); } catch { return null; } },
   write(text) { try { text ? localStorage.setItem(KEY, text) : localStorage.removeItem(KEY); return true; } catch { return false; } },
 };
-try { const t = keep.read(); if (t) mine = readBricks(t).stock; } catch (e) { console.error(e); }
+try { const t = keep.read(); if (t) ({ stock: mine, unread } = readBricks(t)); } catch (e) { console.error(e); }
 const stock = () => (mine.size ? mine : sample);
 function setMine(next) {
   mine = new Map([...next].filter(([, n]) => n > 0));
-  if (!keep.write(mine.size ? writeBricks(mine) : "")) say("This browser is not letting the page store your list. Save a copy before you leave.");
+  if (!keep.write(mine.size || unread.length ? writeBricks(mine, unread) : "")) say("This browser is not letting the page store your list. Save a copy before you leave.");
   stale = true;
 }
 addEventListener("storage", (e) => {
   if (e.key !== KEY && e.key !== null) return;
-  try { mine = e.newValue ? readBricks(e.newValue).stock : new Map(); } catch { return; }
+  try { ({ stock: mine, unread } = e.newValue ? readBricks(e.newValue) : { stock: new Map(), unread: [] }); } catch { return; }
   stale = true;
   route();
 });
@@ -292,7 +293,7 @@ let colour = 4, every = false;
 function say(text, action) {
   $("message").hidden = !text;
   $("message").replaceChildren(text ?? "");
-  if (action) $("message").append(" ", el("button", { className: "link", textContent: "Undo", onclick: () => { setMine(undo); undo = null; say(""); bricks(); } }));
+  if (action) $("message").append(" ", el("button", { className: "link", textContent: "Undo", onclick: () => { unread = undo.unread; setMine(undo.stock); undo = null; say(""); bricks(); } }));
 }
 function countText() {
   const n = total(mine), extra = entries(mine).filter((e) => !PARTS.has(e.part)).reduce((a, e) => a + e.count, 0);
@@ -355,7 +356,7 @@ function addList(text) {
   try {
     const { stock: more, problems } = readBricks(text);
     if (!more.size) return say(problems[0] ?? "That list has no bricks in it.");
-    undo = mine;
+    undo = { stock: mine, unread };
     setMine(merge(mine, more));
     const unknown = entries(more).filter((e) => !PARTS.has(e.part)).reduce((a, e) => a + e.count, 0);
     bricks();
@@ -365,8 +366,8 @@ function addList(text) {
 }
 $("file").onchange = async (e) => { const f = e.target.files[0]; if (f) addList(await f.text()); e.target.value = ""; };
 $("pasteAdd").onclick = () => { if (addList($("paste").value)) $("paste").value = ""; scrollTo({ top: 0, behavior: "smooth" }); };
-$("export").onclick = () => save("my-bricks.csv", writeBricks(mine));
-$("clear").onclick = () => { undo = mine; setMine(new Map()); bricks(); say("Your list is empty now.", true); };
+$("export").onclick = () => save("my-bricks.csv", writeBricks(mine, unread));
+$("clear").onclick = () => { undo = { stock: mine, unread }; unread = []; setMine(new Map()); bricks(); say("Your list is empty now.", true); };
 function bricks() { countText(); swatches(); counts(); }
 
 // ---------------------------------------------------------------- pages

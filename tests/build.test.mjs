@@ -121,6 +121,9 @@ test("brick lists: names, other moulds, repeats, spreadsheets and mistakes", () 
   assert.equal(total(readBricks("quantity;part_num;colour\n4;3003;Blue").stock), 4);
   assert.equal(total(readBricks("Part\tColour\tQty\n3003\tBlue\t4").stock), 4);
   assert.equal(merge(stock, stock).get("3001|4"), 6);
+  // A list saved by the figurine builder may use shape names, or colours this page does not know: nothing is lost.
+  const other = readBricks("Shape,Colour,Count\n2x4,Red,5\n3001,Mystery,3\n");
+  assert.equal(writeBricks(other.stock, other.unread), "Part,Color,Quantity\n2x4,4,5\n3001,Mystery,3\n");
   assert.throws(() => readBricks("hello"), /columns/);
   assert.equal(canonical("4073"), "6141");
   assert.equal(colourId("353"), 1050);

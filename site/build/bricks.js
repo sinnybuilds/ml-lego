@@ -3,7 +3,7 @@
 import { PARTS, canonical, colourId } from "./catalog.js";
 
 const HEAD = {
-  part: ["part", "part_num", "part num", "part number", "design id", "design_id"],
+  part: ["part", "part_num", "part num", "part number", "design id", "design_id", "shape"],
   colour: ["color", "colour", "color_id", "colour_id", "color id", "colour id"],
   count: ["quantity", "qty", "count", "amount"],
 };
@@ -33,22 +33,26 @@ export function parseCsv(text) {
 
 const key = (part, colour) => `${part}|${colour}`;
 
-/** Read a list. Returns {stock: Map("part|colour" -> count), problems: [text]}. Unknown parts are kept. */
+/** Read a list. Returns {stock: Map("part|colour" -> count), problems: [text], unread: [[part, colour, count]]}.
+ *  Unknown parts are kept in stock. Rows with a colour this page does not know go in unread. */
 export function readBricks(text) {
   const [head = [], ...rows] = parseCsv(text);
   const names = head.map((h) => h.toLowerCase());
   const at = Object.fromEntries(Object.entries(HEAD).map(([k, v]) => [k, names.findIndex((n) => v.includes(n))]));
   if (at.part < 0 || at.colour < 0 || at.count < 0)
     throw new Error("The first line must name the columns Part, Color and Quantity.");
-  const stock = new Map(), problems = [];
+  const stock = new Map(), problems = [], unread = [];
   rows.forEach((r, i) => {
     const part = canonical(r[at.part] ?? ""), colour = colourId(r[at.colour] ?? ""), n = Number(r[at.count]);
     if (!part) problems.push(`Line ${i + 2}: no part number.`);
-    else if (colour == null) problems.push(`Line ${i + 2}: “${r[at.colour] ?? ""}” is not a colour I know.`);
+    else if (colour == null) {
+      problems.push(`Line ${i + 2}: “${r[at.colour] ?? ""}” is not a colour I know.`);
+      unread.push([part, r[at.colour] ?? "", r[at.count] ?? ""]);
+    }
     else if (!Number.isInteger(n) || n < 0) problems.push(`Line ${i + 2}: “${r[at.count] ?? ""}” is not a whole number.`);
     else if (n > 0) stock.set(key(part, colour), (stock.get(key(part, colour)) ?? 0) + n);
   });
-  return { stock, problems };
+  return { stock, problems, unread };
 }
 
 export const entries = (stock) => [...stock].map(([k, count]) => {
@@ -57,9 +61,10 @@ export const entries = (stock) => [...stock].map(([k, count]) => {
 });
 
 const quote = (s) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-export function writeBricks(stock) {
+/** unread: rows from readBricks to keep as they were. */
+export function writeBricks(stock, unread = []) {
   return "Part,Color,Quantity\n" + entries(stock).filter((e) => e.count > 0)
-    .map((e) => `${quote(e.part)},${e.colour},${e.count}\n`).join("");
+    .map((e) => `${quote(e.part)},${e.colour},${e.count}\n`).join("") + unread.map((r) => r.map(quote).join(",") + "\n").join("");
 }
 
 export function merge(a, b) {
