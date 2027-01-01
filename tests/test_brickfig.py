@@ -13,7 +13,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from brickfig import export, figures, mesh, net, photos, pipeline, plan, render, sides, stability, voxel   # noqa: E402
+from brickfig import export, figures, mesh, net, photos, pipeline, plan, render, sides, stability, stock, voxel   # noqa: E402
 from brickfig.palette import default_palette, load_palette                                          # noqa: E402
 from brickfig.parts import SYSTEMS, shapes                                                          # noqa: E402
 
@@ -366,12 +366,70 @@ def test_steps_place_each_brick_once_onto_something(built):
         placed |= new
 
 
+def owned(text, only=False, system="nano"):
+    return stock.Stock(stock.read_stock(text), system, PAL, only)
+
+
+def used(model):
+    return Counter((b.shape.name, b.colour) for b in model.bricks)
+
+
 def test_parts_and_stock(built):
-    d = export.to_dict(built, stock=export.read_stock("Shape,Colour,Count\n1x2,white,3\n"))
+    s = owned("Shape,Colour,Count\n1x2,white,3\n")
+    d = export.to_dict(built, stock=s)
     assert sum(p["count"] for p in d["parts"]) == len(built.bricks)
     row = next(p for p in d["parts"] if p["shape"] == "1x2" and p["colour"] == "White")
     assert row["owned"] == min(3, row["count"]) and row["missing"] == row["count"] - row["owned"]
     assert sum(int(r["count"]) for r in csv.DictReader(io.StringIO(export.parts_csv(d)))) == len(built.bricks)
+    buy = stock.read_stock(pipeline.outputs(built, "x", s)["to-buy.csv"])
+    assert sum(buy.values()) == sum(p["missing"] for p in d["parts"])
+
+
+def test_brick_lists_are_read():
+    got = stock.read_stock('\ufeffPart,Color,Quantity,Is Spare\n3001,4,2,False\n3001,Red,1,True\n"3020",326,5,False\n'
+                           "3004,Light Bluish Grey,7,\n3005,No Such Colour,4,\n3005,1,0,\n")
+    assert got == {("3001", 4): 3, ("3020", 330): 5, ("3004", 71): 7}
+    s = owned("Part,Color,Quantity\n3065,4,2\n3004,4,1\n3004pr0001,4,9\n3023,4,5\n", system="lego")
+    assert s.start == {("1x2", RED): 3}, "other mould counts, printed bricks and plates do not"
+    for bad in ("", "a,b\n1,2\n", "Part,Color,Quantity\n3001,4,many\n"):
+        with pytest.raises(ValueError):
+            stock.read_stock(bad)
+
+
+def sample(only, share=1.0):
+    rows = stock.read_stock((ROOT / "site" / "sample-bricks.csv").read_text())
+    return stock.Stock({k: int(n * share) for k, n in rows.items()}, "lego", PAL, only)
+
+
+@pytest.mark.parametrize("name", ["bunny", "robot"])
+def test_only_owned_bricks_are_used(name):
+    s = sample(True)
+    o = plan.Options(system="lego", layers=24, effort=120)
+    m = pipeline.from_scan("a.ply", (ROOT / "examples" / f"{name}-scan.ply").read_bytes(), o, stock=s)
+    assert not used(m) - s.start, "more bricks than there are"
+    assert m.report["connected"] and m.report["stands"] and m.report["stock"]["missing"] == 0
+    # Hidden bricks may be any colour, but none of them may show.
+    ids = export.id_grid(m)
+    inside = voxel.components(np.pad(ids < 0, 1, constant_values=True))[0][1:-1, 1:-1, 1:-1] > 1
+    seen = {m.bricks[ids[tuple(c)]].colour for c in np.argwhere(voxel.exposed((ids >= 0) | inside) & (ids >= 0))}
+    assert seen <= s.shown
+
+
+def test_too_few_bricks_say_what_is_missing():
+    s = sample(True, 0.1)
+    o = plan.Options(system="lego", layers=16, effort=30)
+    m = pipeline.from_scan("a.ply", (ROOT / "examples" / "robot-scan.ply").read_bytes(), o, stock=s)
+    assert m.report["stock"]["missing"] == sum((used(m) - s.start).values()) > 0
+    assert m.options.layers == pipeline.SMALLEST["lego"]
+
+
+def test_owned_bricks_come_first():
+    o = plan.Options(system="lego", layers=18, effort=120)
+    data = (ROOT / "examples" / "robot-scan.ply").read_bytes()
+    free, mine = (pipeline.from_scan("a.ply", data, o, stock=s) for s in (None, sample(False)))
+    have = lambda m: sum((used(m) & sample(False).start).values()) / len(m.bricks)
+    assert have(mine) > have(free)
+    assert mine.report["stock"]["missing"] == sum((used(mine) - sample(False).start).values())
 
 
 def test_ldraw_bricks_cover_the_same_cells(built):

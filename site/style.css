@@ -8,6 +8,7 @@ button{cursor:pointer;border:0;background:none}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 h1,h2,h3{letter-spacing:-.02em;line-height:1.15;margin:0}
 .bar{display:flex;height:64px;flex:none;align-items:center;gap:20px;padding:12px 24px;padding-left:max(24px,env(safe-area-inset-left))}
+.other{color:var(--focus);font-size:15px;white-space:nowrap}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:19px;letter-spacing:-.02em;color:inherit;text-decoration:none}
 .mark{width:26px;height:18px;margin-top:6px;border-radius:3px;background:var(--brick);position:relative}
 .mark:before,.mark:after{content:"";position:absolute;top:-5px;width:7px;height:6px;border-radius:2px 2px 0 0;background:var(--brick)}
@@ -59,6 +60,9 @@ aside h3{font-size:17px;margin:26px 0 10px}
 .slot.bad span{color:var(--bad)}
 .slot.spare .pic{opacity:.4}
 .slot .x{position:absolute;top:0;right:0;width:44px;height:44px;font-size:20px;border-radius:14px}
+.drop.small{padding:16px}
+.owned{display:flex;justify-content:space-between;align-items:center;margin:8px 0 0}
+.note.fine{color:var(--good)}
 .link{color:var(--focus);padding:12px 0;font-size:15px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #scan .row{margin-top:12px}

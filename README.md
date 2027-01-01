@@ -46,8 +46,23 @@ The output folder holds:
 | `model.ldr` | opens in BrickLink Studio and other LDraw programs (LEGO systems only) |
 | `model.json` | the model as data, used by the web viewer |
 
-Useful options: `--colours 6` for fewer colours, `--stock bricks.csv` to see which bricks you still need,
+Useful options: `--colours 6` for fewer colours, `--stock bricks.csv` to design with the bricks you own (see below),
 `--palette mine.json` to use only colours you own, `--stand always`. See `brickfig photos --help`.
+
+### Using the bricks you own
+
+Give it a CSV with the columns `Part`, `Color` and `Quantity`, which is what Rebrickable exports. Colours can be numbers or
+names. For nano bricks, which have no part numbers, write the shape, such as `2x4` or `corner`. An example is
+[site/sample-bricks.csv](site/sample-bricks.csv).
+
+- **Mine first** (`--stock bricks.csv`) uses your bricks where they fit, keeps the true colours, and writes the rest to
+  `to-buy.csv`, in the same format.
+- **Only mine** (`--stock bricks.csv --only-stock`) uses nothing else. Colours become the closest ones you own, with
+  different areas kept apart. Hidden bricks take whatever colour is spare. If there are still too few bricks, the model is
+  made smaller until it fits.
+
+On the website the list is kept in your browser, not sent anywhere. Only plain bricks (or plates, for the plates setting)
+are used; slopes, tiles and special parts in the list are ignored.
 
 ### Taking good photos
 

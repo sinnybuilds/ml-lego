@@ -108,6 +108,7 @@ function showParts() {
   const by = new Map();
   for (const p of model.parts) by.set(p.colour, [...(by.get(p.colour) || []), p]);
   $("partsTitle").textContent = `${model.report.bricks} bricks in ${plural(by.size, "colour")}`;
+  showStock(model.report.stock);
   $("partsList").replaceChildren(...[...by].flatMap(([colour, ps]) => {
     const dot = el("i");
     dot.style.background = ps[0].hex;
@@ -115,6 +116,18 @@ function showParts() {
       el("div", { className: "chips" }, ...ps.map((p) => el("div", { className: "chip" }, chip(p.shape, p.hex),
         el("span", {}, `${p.count}× ${label(p.shape)} `, el("small", { textContent: [p.part && `no. ${p.part}`, p.missing && `need ${p.missing}`].filter(Boolean).join(", ") })))))];
   }));
+}
+
+/** What designing with the owned bricks changed. */
+function showStock(s) {
+  const say = [];
+  if (s) {
+    say.push(s.missing ? `You have ${s.used} of these. ${s.missing} still to get.` : "You have every brick for this.");
+    if (s.layers_wanted > model.size[2]) say.push(`It is ${model.size[2]} layers tall instead of ${s.layers_wanted}, the tallest found that your bricks can make.`);
+    if (s.only && s.missing) say.push("Your bricks are not enough for this figurine, even at the smallest size. This is the smallest version.");
+    if (s.swaps.length) say.push(`Colours swapped for ones you own: ${s.swaps.map(([a, b]) => `${a} to ${b}`).join(", ")}.`);
+  }
+  $("stockResult").replaceChildren(...say.map((t, i) => el("p", { className: i ? "hint" : s.missing ? "note" : "note fine", textContent: t })));
 }
 
 function showChecks() {
@@ -136,7 +149,7 @@ function showChecks() {
 }
 
 const FILES = { "instructions.html": ["Printable instructions", "text/html"], "parts.csv": ["Parts list", "text/csv"],
-  "model.ldr": ["LDraw file (BrickLink Studio)", "text/plain"], "model.json": ["Model data", "application/json"] };
+  "to-buy.csv": ["Bricks to buy (Rebrickable list)", "text/csv"], "model.ldr": ["LDraw file (BrickLink Studio)", "text/plain"], "model.json": ["Model data", "application/json"] };
 
 // Inside a claude.ai artifact, downloads go through the host page.
 let saver = null;
@@ -293,6 +306,8 @@ $("photoFiles").onchange = (e) => { const f = [...e.target.files]; e.target.valu
 /** Files can be dropped anywhere on the page: 3D files go to the scan side, the rest are photos. */
 const IS_SCAN = /\.(obj|stl|ply|glb|gltf|zip)$/i;
 function useFiles(files) {
+  const list = files.find((f) => /\.csv$/i.test(f.name));
+  if (list) { tab("make"); readStock(list); files = files.filter((f) => f !== list); }
   const three = files.find((f) => IS_SCAN.test(f.name)), pics = files.filter((f) => !IS_SCAN.test(f.name));
   if (!files.length || building) return;
   tab("make");
@@ -302,7 +317,7 @@ function useFiles(files) {
   if (kind === "scan") setScan(three); else addPhotos(pics);
 }
 const hasFiles = (e) => e.dataTransfer?.types.includes("Files");
-const glow = (on) => ["photoDrop", "scanDrop"].forEach((id) => $(id).classList.toggle("over", on));
+const glow = (on) => ["photoDrop", "scanDrop", "stockDrop"].forEach((id) => $(id).classList.toggle("over", on));
 addEventListener("dragover", (e) => { if (hasFiles(e)) { e.preventDefault(); glow(true); } });
 addEventListener("dragleave", (e) => { if (!e.relatedTarget) glow(false); });
 addEventListener("drop", (e) => { if (hasFiles(e)) { e.preventDefault(); glow(false); useFiles([...e.dataTransfer.files]); } });
@@ -314,6 +329,50 @@ const setScan = (f) => { scan = f; $("scanName").textContent = f.name; };
 $("scanFile").onchange = (e) => e.target.files[0] && setScan(e.target.files[0]);
 const showKind = (kind) => { $("photos").hidden = kind !== "photos"; $("scan").hidden = kind !== "scan"; };
 document.querySelectorAll("[name=kind]").forEach((r) => (r.onchange = () => showKind(r.value)));
+
+// ---------------------------------------------------------------- owned bricks
+const KEEP = "brickfig.stock";       // the list as CSV text; other tools on this site can read it too
+let stock = null;
+const store = (v) => { try { v == null ? localStorage.removeItem(KEEP) : localStorage.setItem(KEEP, v); } catch { /* private window: keep it for this visit only */ } };
+
+function useStock(text) {
+  const [head = "", ...rows] = (text || "").replace(/^\ufeff/, "").split(/\r?\n/).filter((l) => l.trim());
+  const cols = head.toLowerCase().split(",").map((c) => c.replace(/"/g, "").trim());
+  const at = cols.findIndex((c) => ["quantity", "qty", "count"].includes(c));
+  const n = rows.reduce((a, l) => a + (parseInt(l.split(",")[at - cols.length + l.split(",").length]?.replace(/"/g, ""), 10) || 0), 0);
+  const ok = at >= 0 && n > 0;
+  if (text && !ok) return false;                       // unreadable: keep the list there was
+  stock = ok ? text : null;
+  $("noStock").hidden = ok;
+  $("hasStock").hidden = !ok;
+  $("stockName").textContent = `${n.toLocaleString("en")} bricks in your list`;
+  return ok;
+}
+async function readStock(file) {
+  const text = await file.text();
+  if (!useStock(text)) return status("That list could not be read. It needs the columns Part, Color and Quantity.", true);
+  store(text);
+  status("");
+}
+$("stockFile").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) readStock(f); };
+$("sampleStock").onclick = async () => {
+  const r = await fetch("sample-bricks.csv").catch(() => null);
+  if (!r?.ok) return status("The sample list could not be loaded. Check your connection.", true);
+  useStock(await r.text());
+  $("system").value = "lego";
+  $("system").onchange();
+};
+$("dropStock").onclick = () => { store(null); useStock(null); };
+const stockHint = () => ($("stockHint").textContent = document.querySelector("[name=only]:checked").value
+  ? "Uses nothing else. Colours are swapped for ones you own, and the model is made smaller if there are not enough bricks."
+  : "Uses your bricks wherever they fit, keeps the true colours, and lists what to buy.");
+document.querySelectorAll("[name=only]").forEach((r) => (r.onchange = stockHint));
+stockHint();
+const loadStock = () => { try { useStock(localStorage.getItem(KEEP)); } catch { /* storage is switched off */ } };
+addEventListener("storage", (e) => e.key === KEEP && loadStock());       // changed in another tab
+loadStock();
+// The brick ideas page shares this list. Link to it only where it is part of the site.
+fetch("build/", { method: "HEAD" }).then((r) => { $("ideas").hidden = $("enterStock").hidden = !r.ok; }, () => {});
 
 const MM = { nano: 4, lego: 9.6, "lego-plates": 3.2 };
 function sizes() {
@@ -389,7 +448,7 @@ function answer(m) {
     status("Done.");
     markExample(null);
     open(JSON.parse(m.files["model.json"]), Object.fromEntries(Object.entries(m.files).map(([k, text]) => [k, { text }])));
-    tab("check");
+    tab(stock ? "parts" : "check");
     if (innerWidth <= 900) scrollTo({ top: 0, behavior: "smooth" });
   }
 }
@@ -406,7 +465,7 @@ $("build").onclick = async () => {
     Object.assign(job, { name: scan.name, data: new Uint8Array(await scan.arrayBuffer()), up: $("up").value, turn: +$("turn").value,
       title: scan.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ") });
   }
-  job.stock = $("stock").files[0] ? await $("stock").files[0].text() : null;
+  Object.assign(job, { stock, only: !!document.querySelector("[name=only]:checked").value });
   busy(true);
   status("Starting…");
   ask(job);

@@ -19,7 +19,8 @@ sys.path.insert(0, "/app")
 import numpy as np
 from PIL import Image
 from brickfig import pipeline, plan, photos, sides
-from brickfig.export import read_stock
+from brickfig.palette import default_palette
+from brickfig.stock import Stock, read_stock
 
 views = {}
 
@@ -43,16 +44,20 @@ def find_sides(items):
 def build(job):
     job = job.to_py()
     o = plan.Options(**job["options"])
-    stock = read_stock(job["stock"]) if job["stock"] else None
+    stock = None
+    if job["stock"]:
+        stock = Stock(read_stock(job["stock"]), o.system, default_palette(), job["only"])
+        if not stock.start:
+            raise ValueError("None of your bricks fit the kind chosen under Bricks. Choose another kind, or remove your list.")
     tell = lambda text, share: say(text, share)
     b = lambda x: bytes(x)
     if job["kind"] == "photos":
-        m = pipeline.from_photos([(b(p["data"]), p["azimuth"], None) for p in job["photos"]], o, progress=tell)
+        m = pipeline.from_photos([(b(p["data"]), p["azimuth"], None) for p in job["photos"]], o, progress=tell, stock=stock)
     else:
         name, data, read = job["name"], b(job["data"]), (lambda n: None)
         if name.lower().endswith(".zip"):
             name, data, read = pipeline.zip_reader(data)
-        m = pipeline.from_scan(name, data, o, up=job["up"] or None, turn=job["turn"], read=read, progress=tell)
+        m = pipeline.from_scan(name, data, o, up=job["up"] or None, turn=job["turn"], read=read, progress=tell, stock=stock)
     say("Drawing the instructions", 0.97)
     return json.dumps(pipeline.outputs(m, job["title"], stock))
 `);

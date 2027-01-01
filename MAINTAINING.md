@@ -14,6 +14,7 @@ with `python -m http.server`.
 | Bricks that exist, their weight and grip | `brickfig/parts.py` |
 | Brick colours | `brickfig/palette.py`, or pass your own with `--palette` |
 | How bricks are chosen and strengthened | `brickfig/plan.py` (the score is `Graph.cost` in `stability.py`) |
+| How owned bricks are read and used | `brickfig/stock.py`; shrinking to fit is `design` in `brickfig/pipeline.py` |
 | Balance and strength checks | `brickfig/stability.py` |
 | Step order, instruction pages, file formats | `brickfig/steps.py`, `brickfig/export.py` |
 | The website | `site/` (no framework, no build step beyond `tools/build_site.py`) |
