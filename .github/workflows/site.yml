@@ -16,6 +16,7 @@ jobs:
           python-version: "3.13"
       - run: pip install -e . pytest
       - run: pytest -q
+      - run: node --test tests/build.test.mjs
       - run: python tools/build_site.py
       - uses: actions/upload-pages-artifact@v5
         with:
